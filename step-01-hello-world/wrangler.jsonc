@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  // 2026-11-27 is the newest date the runtime in wrangler 4.169.0 supports.
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true
+  }
+}
