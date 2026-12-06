@@ -1,7 +1,94 @@
-import { exports } from "cloudflare:workers";
+import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { expect } from "vitest";
 
 // The plumbing for talking to an MCP endpoint, shared by every test file.
+
+// Each test file gets its own empty D1 database, so create the auth tables first.
+await applyD1Migrations(env.DB, (env as unknown as { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+
+const BASE = "http://localhost:8787";
+const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+
+/**
+ * Signs a new user up and connects like Claude does, all through this Worker:
+ *   1. registers a client (DCR),
+ *   2. starts sign-in at /authorize, which sends the browser to /sign-in,
+ *   3. signs up there, which moves on to /consent,
+ *   4. clicks Allow, which sends a code back to the client,
+ *   5. swaps the code (with the PKCE verifier) for tokens.
+ * Returns the tokens, the client they belong to, and the new user's ID and
+ * company ID (read from the access token).
+ */
+export async function signUp(name: string) {
+  // Cookies Better Auth sets (the session), sent back on the next calls like a browser would.
+  let cookie = "";
+  async function send(path: string, init: RequestInit = {}) {
+    const headers = { Origin: BASE, Cookie: cookie, ...init.headers };
+    const response = await exports.default.fetch(new Request(BASE + path, { redirect: "manual", ...init, headers }));
+    for (const setCookie of response.headers.getSetCookie()) {
+      const pair = setCookie.split(";")[0]!;
+      const cookieName = pair.split("=")[0]!;
+      const others = cookie.split("; ").filter((c) => c && !c.startsWith(cookieName + "="));
+      cookie = [...others, pair].join("; ");
+    }
+    return response;
+  }
+  async function postJson(path: string, body: object) {
+    const response = await send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return (await response.json()) as Record<string, any>; // any: untyped JSON from Better Auth
+  }
+  // The pages hand Better Auth the signed query from their own URL as oauth_query.
+  const queryOf = (url: string) => new URL(url, BASE).search.slice(1);
+  const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+    btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  // 1. Register.
+  const client = await postJson("/api/auth/oauth2/register", {
+    client_name: "Test client",
+    redirect_uris: [REDIRECT],
+    token_endpoint_auth_method: "none",
+  });
+  const clientId = client.client_id as string;
+
+  // 2. Start sign-in, with PKCE.
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const authorize = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    scope: "openid profile offline_access",
+    state: "test",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: BASE + "/mcp",
+  });
+  const signInUrl = (await send("/api/auth/oauth2/authorize?" + authorize)).headers.get("Location")!;
+
+  // 3. Sign up, then 4. Allow.
+  const email = `${name.toLowerCase()}-${crypto.randomUUID()}@example.com`;
+  const toConsent = await postJson("/api/auth/sign-up/email", { name, email, password: "password1234", oauth_query: queryOf(signInUrl) });
+  const toClient = await postJson("/api/auth/oauth2/consent", { accept: true, oauth_query: queryOf(toConsent.url) });
+  const code = new URL(toClient.url).searchParams.get("code")!;
+
+  // 5. Swap the code for tokens.
+  const tokenResponse = await send("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT,
+      client_id: clientId,
+      code_verifier: verifier,
+      resource: BASE + "/mcp",
+    }),
+  });
+  const tokens = (await tokenResponse.json()) as { access_token: string; refresh_token: string };
+  const claims = JSON.parse(atob(tokens.access_token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as { sub: string; org: string };
+  return { token: tokens.access_token, refreshToken: tokens.refresh_token, clientId, userId: claims.sub, orgId: claims.org };
+}
 
 export type ToolResult = {
   isError?: boolean;
@@ -18,10 +105,11 @@ export function textOf(result: ToolResult): string {
 }
 
 /**
- * A minimal MCP client over `fetch`. Most tests use the one below, pointed at
- * this Worker's /mcp; a test can point one at its own handler instead.
+ * A minimal MCP client over `fetch`, sending `token` as the bearer token when
+ * given. Most tests use the one below, pointed at this Worker's /mcp; a test
+ * can point one at its own handler instead.
  */
-export function mcpClient(fetch: Fetch) {
+export function mcpClient(fetch: Fetch, token?: string) {
   let nextRequestId = 1;
 
   /**
@@ -42,6 +130,7 @@ export function mcpClient(fetch: Fetch) {
           Accept: "application/json, text/event-stream",
           "MCP-Protocol-Version": "2026-07-28",
           "Mcp-Method": method,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(name ? { "Mcp-Name": name } : {}),
         },
         body: JSON.stringify({
@@ -120,5 +209,6 @@ function firstMessage(body: string, response: Response): string {
   return data.slice("data: ".length);
 }
 
-// The client most tests use: this Worker's own /mcp.
-export const { rpc, rpcError, call, listenAck } = mcpClient((request) => exports.default.fetch(request));
+// The client most tests use: this Worker's own /mcp, signed in as a new user.
+export const testUser = await signUp("Tester");
+export const { rpc, rpcError, call, listenAck } = mcpClient((request) => exports.default.fetch(request), testUser.token);

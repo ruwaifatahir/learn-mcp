@@ -1,2 +1,9 @@
 # Local secrets for `wrangler dev` go in .dev.vars (never committed).
-# This step needs no secrets yet. Later steps add placeholders here.
+# Copy this file to .dev.vars and fill in the values.
+
+# Signs sessions and encrypts the token-signing keys. Make one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-long-random-value
+
+# The local address `npm run dev` serves on. Overrides the deployed URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787

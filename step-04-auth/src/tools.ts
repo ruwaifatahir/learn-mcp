@@ -1,9 +1,13 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { env } from "cloudflare:workers";
 import { z } from "zod";
+import type { Caller } from "./auth";
 import { Note, NoteId, NoteKind, NoteSummary, createNote, deleteNote, formatNote, getNote, listNotes } from "./notes";
 
 /**
- * Registers the notes tools. `notes` is the KV namespace they use.
+ * Registers the tools. `notes` is the KV namespace the notes live in and
+ * `prefix` the signed-in user's key prefix in it (see notes.ts). `caller` is
+ * the signed-in user, their company and role, checked for this request.
  * `onNotesChanged` is called after a note is saved or deleted, so the caller
  * can tell clients the resource list changed; the tools don't need to know how.
  *
@@ -11,7 +15,7 @@ import { Note, NoteId, NoteKind, NoteSummary, createNote, deleteNote, formatNote
  * tool's input schema first and returns our schema messages to the model as
  * an `isError` result.
  */
-export function registerTools(server: McpServer, notes: KVNamespace, onNotesChanged: () => void): void {
+export function registerTools(server: McpServer, notes: KVNamespace, prefix: string, caller: Caller, onNotesChanged: () => void): void {
   server.registerTool(
     "list_notes",
     {
@@ -50,7 +54,7 @@ export function registerTools(server: McpServer, notes: KVNamespace, onNotesChan
           ? "That cursor was not accepted: it may be mistyped or expired. Call list_notes again without a cursor to start from the newest note."
           : "The notes store could not be reached just now. Nothing was changed. Try list_notes again in a moment.",
         async () => {
-          const page = await listNotes(notes, limit, cursor);
+          const page = await listNotes(notes, prefix, limit, cursor);
           const more = "More notes exist: call list_notes again with the nextCursor.";
           let text: string;
           if (page.notes.length > 0) {
@@ -88,7 +92,7 @@ export function registerTools(server: McpServer, notes: KVNamespace, onNotesChan
         "get_note",
         "The notes store could not be reached just now. Nothing was changed. Try get_note again in a moment.",
         async () => {
-          const note = await getNote(notes, id);
+          const note = await getNote(notes, prefix, id);
           if (!note) {
             const text =
               `No note has the id "${id}". It may have been deleted, or the id was mistyped. ` +
@@ -134,7 +138,7 @@ export function registerTools(server: McpServer, notes: KVNamespace, onNotesChan
           "Call list_notes to check whether it is there before calling create_note again, so it isn't saved twice. " +
           "A new note can take up to a minute to show up, so if it isn't there yet, wait a moment and check again.",
         async () => {
-          const note = await createNote(notes, fields);
+          const note = await createNote(notes, prefix, fields);
           onNotesChanged();
           const text = `Saved note ${note.id} about ${note.customer}: "${note.title}".`;
           return { content: [{ type: "text", text }], structuredContent: note };
@@ -171,7 +175,7 @@ export function registerTools(server: McpServer, notes: KVNamespace, onNotesChan
         "The notes store did not respond, so the note may or may not have been deleted. Call get_note with the same id to check before trying again. " +
           "A deletion can take up to a minute to show up, so if the note is still there, wait a moment and check again.",
         async () => {
-          const deleted = await deleteNote(notes, id);
+          const deleted = await deleteNote(notes, prefix, id);
           if (deleted) onNotesChanged();
           // A missing note is not an error: a retry after a successful delete
           // must also succeed, because the tool is marked idempotent.
@@ -181,6 +185,60 @@ export function registerTools(server: McpServer, notes: KVNamespace, onNotesChan
           return { content: [{ type: "text", text }], structuredContent: { id, deleted } };
         },
       ),
+  );
+
+  server.registerTool(
+    "list_company_members",
+    {
+      title: "List company members",
+      description:
+        "Lists the people in the signed-in user's company: each person's name, email, role (admin or member) and when they joined. " +
+        "Only company admins may use it; for anyone else it returns an error saying so. " +
+        "Use it when an admin asks who is in their company or team.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        members: z.array(
+          z.object({
+            name: z.string(),
+            email: z.string(),
+            role: z.string().describe("admin or member"),
+            joinedAt: z.string().describe("When they joined the company, ISO 8601."),
+          }),
+        ),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      // The role was read from the member table for this request (src/index.ts),
+      // so this check is made on every call. Hiding the tool from members
+      // wouldn't be enough: anyone who knows its name can still call it.
+      if (caller.role !== "admin") {
+        const text =
+          "Forbidden (403): only company admins can list the company's members, and you are a member. " +
+          "Ask an admin of your company if you need this list.";
+        return { isError: true, content: [{ type: "text", text }] };
+      }
+      return guard(
+        "list_company_members",
+        "The company directory could not be reached just now. Nothing was changed. Try list_company_members again in a moment.",
+        async () => {
+          // Only the caller's own company, from the verified token: never from input.
+          // The members live in the auth database (D1), read through the
+          // Worker's env like index.ts does; the notes store (KV) is the only
+          // thing these tools are handed as a parameter.
+          const { results: members } = await env.DB.prepare(
+            `SELECT u.name, u.email, m.role, m.createdAt AS joinedAt
+             FROM member m JOIN "user" u ON u.id = m.userId
+             WHERE m.organizationId = ? ORDER BY m.createdAt`,
+          )
+            .bind(caller.orgId)
+            .all<{ name: string; email: string; role: string; joinedAt: string }>();
+          const lines = members.map((m) => `- ${m.name} <${m.email}>, ${m.role}, joined ${m.joinedAt}`);
+          const text = `${members.length} member(s) in your company:\n${lines.join("\n")}`;
+          return { content: [{ type: "text", text }], structuredContent: { members } };
+        },
+      );
+    },
   );
 }
 

@@ -6,6 +6,9 @@
   // Created 2026-12-06 (UTC), but 2026-12-04 is the newest date the local
   // runtime (workerd, bundled with the test plugin) supports, so it starts here.
   "compatibility_date": "2026-12-04",
+  // No preview URLs: each uploaded version would get its own public address
+  // using the live database, KV and secret, before anyone reviewed it.
+  "preview_urls": false,
   // The notes live in Workers KV, shared by every copy of this Worker.
   // Step 4 has its own namespace, so step 3's notes are never touched.
   // Create it with `npx wrangler kv namespace create learn-mcp-step-04-notes`
@@ -17,6 +20,19 @@
       "id": "c2d03f37b9d94ce38dfff29d83c9359d",
     },
   ],
+  // Some libraries import "zod/v4" and others "zod". Bundled separately they
+  // become two copies of Zod that don't recognise each other's schemas, and
+  // the Worker stops at startup with "ZodLazy is not a constructor". One name
+  // for both keeps a single copy.
+  "alias": {
+    "zod/v4": "zod",
+  },
+  // The server's public address, used by Better Auth for its issuer and
+  // redirects. .dev.vars overrides it with http://localhost:8787 locally.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.hausofagents.workers.dev",
+  },
   // Better Auth's database: users, sessions, companies and OAuth clients.
   // D1 holds auth data only; notes stay in KV. Created with
   // `npx wrangler d1 create learn-mcp-step-04-auth`. Schema changes are

@@ -134,7 +134,7 @@ describe("list-changed notifications", () => {
     const onNotesChanged = vi.fn();
     const handler = createMcpHandler(() => {
       const server = new McpServer({ name: "test", version: "0.0.0" });
-      registerTools(server, env.NOTES, onNotesChanged);
+      registerTools(server, env.NOTES, "org:o1:user:u1:note:", { userId: "u1", orgId: "o1", role: "admin" }, onNotesChanged);
       return server;
     });
     const client = mcpClient(handler.fetch);

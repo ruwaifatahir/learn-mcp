@@ -8,8 +8,12 @@ import { z } from "zod";
  * calls. KV is eventually consistent: a change can take up to a minute to
  * reach other locations, which is fine for notes.
  *
- * Each note is stored under its own id. The namespace holds only notes, so
- * listing it lists the notes.
+ * Each note is stored under its owner's prefix plus its id:
+ * org:<orgId>:user:<userId>:note:<noteId>. The prefix is built once per
+ * request from the verified caller (src/index.ts) and passed in as `prefix`.
+ * Every read, write and list goes through it, so a user only ever reaches
+ * their own notes: listing lists only their prefix, and another user's note
+ * id simply isn't found under it.
  */
 
 // ---- the note -------------------------------------------------------------------
@@ -76,17 +80,17 @@ export function formatNote(note: Note): string {
 // ---- what the tools and resources call ---------------------------------------------
 
 /** Saves a new note, giving it an id and a creation time, and returns it. */
-export async function createNote(kv: KVNamespace, fields: Omit<Note, "id" | "createdAt">): Promise<Note> {
+export async function createNote(kv: KVNamespace, prefix: string, fields: Omit<Note, "id" | "createdAt">): Promise<Note> {
   const note: Note = { id: newNoteId(), ...fields, createdAt: new Date().toISOString() };
   const { body: _body, ...summary } = note;
   // The summary goes in metadata so listNotes never has to read note bodies.
-  await kv.put(note.id, JSON.stringify(note), { metadata: summary });
+  await kv.put(prefix + note.id, JSON.stringify(note), { metadata: summary });
   return note;
 }
 
-/** Returns the note, or null if there is no note with this id. */
-export async function getNote(kv: KVNamespace, id: string): Promise<Note | null> {
-  const parsed = Note.safeParse(await kv.get(id, "json"));
+/** Returns the note, or null if this user has no note with this id. */
+export async function getNote(kv: KVNamespace, prefix: string, id: string): Promise<Note | null> {
+  const parsed = Note.safeParse(await kv.get(prefix + id, "json"));
   return parsed.success ? parsed.data : null;
 }
 
@@ -96,19 +100,21 @@ export async function getNote(kv: KVNamespace, id: string): Promise<Note | null>
  * be a minute stale, so the answer may be wrong for a note changed seconds
  * ago elsewhere; deleting is harmless either way.
  */
-export async function deleteNote(kv: KVNamespace, id: string): Promise<boolean> {
-  const existed = (await kv.get(id)) !== null;
-  await kv.delete(id);
+export async function deleteNote(kv: KVNamespace, prefix: string, id: string): Promise<boolean> {
+  const existed = (await kv.get(prefix + id)) !== null;
+  await kv.delete(prefix + id);
   return existed;
 }
 
-/** Returns one page of note summaries, newest first, and the cursor for the next page (null at the end). */
+/** Returns one page of this user's note summaries, newest first, and the cursor for the next page (null at the end). */
 export async function listNotes(
   kv: KVNamespace,
+  prefix: string,
   limit: number,
   cursor?: string,
 ): Promise<{ notes: NoteSummary[]; nextCursor?: string }> {
-  const page = await kv.list<NoteSummary>({ limit, cursor });
+  // Only keys under this user's prefix. Ids still sort newest first after it.
+  const page = await kv.list<NoteSummary>({ prefix, limit, cursor });
   const notes = page.keys
     .map((key) => NoteSummary.safeParse(key.metadata))
     .filter((result) => result.success)
@@ -136,10 +142,10 @@ export function accountKey(customer: string): string {
  * customer, so this reads the metadata of the newest `scanLimit` notes
  * (never their bodies); accounts with only older notes aren't listed.
  */
-export async function listAccounts(kv: KVNamespace, scanLimit: number): Promise<Account[]> {
+export async function listAccounts(kv: KVNamespace, prefix: string, scanLimit: number): Promise<Account[]> {
   const accounts = new Map<string, Account>();
   // Newest first, so the first note seen gives the name and latest time.
-  for (const note of await scanSummaries(kv, scanLimit)) {
+  for (const note of await scanSummaries(kv, prefix, scanLimit)) {
     const key = accountKey(note.customer);
     const account = accounts.get(key);
     if (account) account.noteCount++;
@@ -154,13 +160,14 @@ export async function listAccounts(kv: KVNamespace, scanLimit: number): Promise<
  */
 export async function getAccountNotes(
   kv: KVNamespace,
+  prefix: string,
   customer: string,
   max: number,
   scanLimit: number,
 ): Promise<{ notes: Note[]; total: number }> {
   const key = accountKey(customer);
-  const matching = (await scanSummaries(kv, scanLimit)).filter((note) => accountKey(note.customer) === key);
-  const notes = await Promise.all(matching.slice(0, max).map((note) => getNote(kv, note.id)));
+  const matching = (await scanSummaries(kv, prefix, scanLimit)).filter((note) => accountKey(note.customer) === key);
+  const notes = await Promise.all(matching.slice(0, max).map((note) => getNote(kv, prefix, note.id)));
   // A note deleted between the listing and the read is simply left out.
   return { notes: notes.filter((note) => note !== null), total: matching.length };
 }
@@ -168,12 +175,12 @@ export async function getAccountNotes(
 // ---- private details ----------------------------------------------------------------
 
 /** Reads the summaries of up to `scanLimit` notes, newest first, page by page. */
-async function scanSummaries(kv: KVNamespace, scanLimit: number): Promise<NoteSummary[]> {
+async function scanSummaries(kv: KVNamespace, prefix: string, scanLimit: number): Promise<NoteSummary[]> {
   const KV_MAX_PAGE = 1000; // the most keys KV returns in one list call
   const summaries: NoteSummary[] = [];
   let cursor: string | undefined;
   do {
-    const page = await listNotes(kv, Math.min(KV_MAX_PAGE, scanLimit - summaries.length), cursor);
+    const page = await listNotes(kv, prefix, Math.min(KV_MAX_PAGE, scanLimit - summaries.length), cursor);
     summaries.push(...page.notes);
     cursor = page.nextCursor;
   } while (cursor && summaries.length < scanLimit);

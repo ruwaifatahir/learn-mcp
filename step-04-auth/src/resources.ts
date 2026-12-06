@@ -46,15 +46,16 @@ const NOTES_PER_ACCOUNT = 50;
  * - note://{id}: one note.
  * - account://{customer}/notes: all of one customer's notes, as one document.
  *
- * `notes` is the KV namespace the notes live in.
+ * `notes` is the KV namespace the notes live in. `prefix` is the signed-in
+ * user's key prefix (see notes.ts), so only their own notes are listed and read.
  */
-export function registerNoteResources(server: McpServer, notes: KVNamespace): void {
+export function registerNoteResources(server: McpServer, notes: KVNamespace, prefix: string): void {
   server.registerResource(
     "note",
     new ResourceTemplate(noteUri("{id}"), {
       // Built from the KV metadata alone, so listing never reads note bodies.
       list: async () => {
-        const { notes: summaries } = await withReadFailure("note://", () => listNotes(notes, LISTED_NOTES));
+        const { notes: summaries } = await withReadFailure("note://", () => listNotes(notes, prefix, LISTED_NOTES));
         return {
           resources: summaries.map((note) => ({
             uri: noteUri(note.id),
@@ -77,7 +78,7 @@ export function registerNoteResources(server: McpServer, notes: KVNamespace): vo
       // The spec says servers MUST validate every resource URI. An id that
       // can't be a note id is simply a resource that doesn't exist.
       const parsed = NoteId.safeParse(id);
-      const note = parsed.success ? await withReadFailure(uri.href, () => getNote(notes, parsed.data)) : null;
+      const note = parsed.success ? await withReadFailure(uri.href, () => getNote(notes, prefix, parsed.data)) : null;
       if (!note) {
         throw new ResourceNotFoundError(
           uri.href,
@@ -94,7 +95,7 @@ export function registerNoteResources(server: McpServer, notes: KVNamespace): vo
     new ResourceTemplate("account://{customer}/notes", {
       // Built from KV metadata alone, like the note listing.
       list: async () => {
-        const accounts = await withReadFailure("account://", () => listAccounts(notes, SCANNED_NOTES));
+        const accounts = await withReadFailure("account://", () => listAccounts(notes, prefix, SCANNED_NOTES));
         return {
           resources: accounts.map((account) => ({
             uri: accountUri(account.customer),
@@ -118,7 +119,7 @@ export function registerNoteResources(server: McpServer, notes: KVNamespace): vo
       // account that doesn't exist.
       const parsed = Note.shape.customer.safeParse(decodeName(String(customer)));
       const account = parsed.success
-        ? await withReadFailure(uri.href, () => getAccountNotes(notes, parsed.data, NOTES_PER_ACCOUNT, SCANNED_NOTES))
+        ? await withReadFailure(uri.href, () => getAccountNotes(notes, prefix, parsed.data, NOTES_PER_ACCOUNT, SCANNED_NOTES))
         : null;
       if (!account || account.notes.length === 0) {
         throw new ResourceNotFoundError(

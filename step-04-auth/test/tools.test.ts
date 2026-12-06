@@ -139,7 +139,7 @@ describe("tool definitions", () => {
     const { tools: list } = await rpc<{ tools: Tool[] }>("tools/list");
     const tools = Object.fromEntries(list.map((t) => [t.name, t]));
 
-    expect(Object.keys(tools).sort()).toEqual(["create_note", "delete_note", "get_note", "list_notes"]);
+    expect(Object.keys(tools).sort()).toEqual(["create_note", "delete_note", "get_note", "list_company_members", "list_notes"]);
     // A "null" type makes a schema less portable: some clients reject it.
     expect(JSON.stringify(list)).not.toContain('"null"');
     for (const tool of list) {
@@ -147,7 +147,7 @@ describe("tool definitions", () => {
       expect(tool.outputSchema).toBeDefined();
       expect(tool.annotations?.openWorldHint).toBe(false);
     }
-    for (const name of ["list_notes", "get_note"]) {
+    for (const name of ["list_notes", "get_note", "list_company_members"]) {
       expect(tools[name]?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
     expect(tools.create_note?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
