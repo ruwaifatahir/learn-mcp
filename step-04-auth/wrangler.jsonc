@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  // Created 2026-12-06 (UTC), but 2026-12-04 is the newest date the local
+  // runtime (workerd, bundled with the test plugin) supports, so it starts here.
+  "compatibility_date": "2026-12-04",
+  // The notes live in Workers KV, shared by every copy of this Worker.
+  // Step 4 has its own namespace, so step 3's notes are never touched.
+  // Create it with `npx wrangler kv namespace create learn-mcp-step-04-notes`
+  // and add the "id" it prints here before you deploy. `wrangler dev` and
+  // the tests use a local namespace, so they work without it.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "c2d03f37b9d94ce38dfff29d83c9359d",
+    },
+  ],
+  // Better Auth's database: users, sessions, companies and OAuth clients.
+  // D1 holds auth data only; notes stay in KV. Created with
+  // `npx wrangler d1 create learn-mcp-step-04-auth`. Schema changes are
+  // numbered SQL files in migrations/, applied with
+  // `npx wrangler d1 migrations apply learn-mcp-step-04-auth --local` (then --remote).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "f707de98-bffc-4776-9c57-4dcdadc08288",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}

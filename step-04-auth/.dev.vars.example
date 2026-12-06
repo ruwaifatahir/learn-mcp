@@ -1,0 +1,2 @@
+# Local secrets for `wrangler dev` go in .dev.vars (never committed).
+# This step needs no secrets yet. Later steps add placeholders here.

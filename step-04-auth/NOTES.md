@@ -1,0 +1,3 @@
+**Done when:** Company staff can sign in to my MCP server through Claude and ChatGPT. Each user belongs to a company, and company admins have more permissions than regular staff. Staff can access their company's notes but cannot access another company's notes. I can demonstrate that these behaviors work through actual sign-in and authorization tests.
+
+**By the end I want to understand:** How to add authentication and authorization to a Cloudflare-based MCP server using Better Auth, so I can explain how it works. I also want to understand how multi-tenant MCP servers work and how they keep each company's data isolated. What the role of cloudflare bindings.
