@@ -4,11 +4,7 @@ Done when: Stockroom's customers can ask claude and chatgpt questions about thie
 
 By the end I want to understand: Primary keys, Foreign keys, composiet primary keys, JOIN, schemas, schema migrations, neon branching, 1nf, 2nf, 3nf, why numbered migration, pg driver
 
-## Reflection
-
-What I learnt: Database normalization, sql namespaces, composite keys, how migration runner works, sql joins.
-What was hard: This was not that hard step, if you understand dbms and sql well.
-What I will learn on my own: I will learn DBMS and SQL in more depth and practice more.
+Practice: 1 C, 2 A, 3 B, 4 B, 5 A, 6 C, 7 B, 8 D, 9 A, 10 C (9/10; missed 3, the answer is D)
 
 ## Normalizing the flat sales sheet, one form at a time
 
@@ -133,3 +129,9 @@ erDiagram
 3. Run `npm run seed -- <that id>`. This uses the dev branch from `.dev.vars`.
 
 For the deployed server, use `--remote` in step 2 (the live D1). Then run `DATABASE_URL=<step-05 branch url> npm run seed -- <id>`, because the deployed Worker uses the `step-05` branch.
+
+## Reflection
+
+What I learnt: Database normalization, sql namespaces, composite keys, how migration runner works, sql joins.
+What was hard: This was not that hard step, if you understand dbms and sql well.
+What I will learn on my own: I will learn DBMS and SQL in more depth and practice more.
