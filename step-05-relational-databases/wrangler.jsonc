@@ -1,0 +1,50 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-05",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-08",
+  // No preview URLs: each uploaded version would get its own public address
+  // using the live database, KV and secret, before anyone reviewed it.
+  "preview_urls": false,
+  // Temporary: the notes tools from step 4 are still here until this step
+  // replaces them with sales data on Neon, and then this binding goes too.
+  // There is deliberately no "id", so step 5 can never touch step 4's live
+  // notes namespace while step 4 is graded. `wrangler dev` and the tests use
+  // a local namespace, so they work without one.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+    },
+  ],
+  // Some libraries import "zod/v4" and others "zod". Bundled separately they
+  // become two copies of Zod that don't recognise each other's schemas, and
+  // the Worker stops at startup with "ZodLazy is not a constructor". One name
+  // for both keeps a single copy.
+  "alias": {
+    "zod/v4": "zod",
+  },
+  // The server's public address, used by Better Auth for its issuer and
+  // redirects. .dev.vars overrides it with http://localhost:8787 locally.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.hausofagents.workers.dev",
+  },
+  // Better Auth's database: users, sessions, companies and OAuth clients.
+  // D1 holds auth data only; business data goes to Neon. Step 5 has its own
+  // database, so step 4's sign-ins are never touched. Created with
+  // `npx wrangler d1 create learn-mcp-step-05-auth`. Schema changes are
+  // numbered SQL files in migrations/, applied with
+  // `npx wrangler d1 migrations apply learn-mcp-step-05-auth --local` (then --remote).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "51983fa1-5f67-4427-a6b0-8acb2d667dcb",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}
