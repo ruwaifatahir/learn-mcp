@@ -7,16 +7,9 @@
   // No preview URLs: each uploaded version would get its own public address
   // using the live database, KV and secret, before anyone reviewed it.
   "preview_urls": false,
-  // Temporary: the notes tools from step 4 are still here until this step
-  // replaces them with sales data on Neon, and then this binding goes too.
-  // There is deliberately no "id", so step 5 can never touch step 4's live
-  // notes namespace while step 4 is graded. `wrangler dev` and the tests use
-  // a local namespace, so they work without one.
-  "kv_namespaces": [
-    {
-      "binding": "NOTES",
-    },
-  ],
+  // Business data lives in Neon Postgres (src/db.ts). Its connection string is
+  // a secret, never a var: `npx wrangler secret put DATABASE_URL` for the
+  // deployed Worker, and .dev.vars (your dev branch) for local runs.
   // Some libraries import "zod/v4" and others "zod". Bundled separately they
   // become two copies of Zod that don't recognise each other's schemas, and
   // the Worker stops at startup with "ZodLazy is not a constructor". One name

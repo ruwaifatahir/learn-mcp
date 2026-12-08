@@ -1,11 +1,8 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import { env } from "cloudflare:workers";
 import { CONSENT_PAGE, SIGN_IN_PAGE, createAuth, type Caller } from "./auth";
 import { authPage } from "./pages";
-import { registerPrompts } from "./prompts";
-import { registerNoteResources } from "./resources";
 import { registerTools } from "./tools";
 
 // The one path this Worker serves.
@@ -14,8 +11,8 @@ const MCP_ROUTE = "/mcp";
 /**
  * Builds a brand-new MCP server. The handler calls this once for every
  * request, so nothing from one request can leak into another. The SDK calls
- * it without the Worker's `env`, so the KV binding comes from the
- * `cloudflare:workers` import and is passed to the tools and resources.
+ * it without the Worker's `env`, so the tools read their bindings from the
+ * `cloudflare:workers` import.
  *
  * `authInfo` is what the /mcp route below passed in after checking the token:
  * its `extra` is the caller (user, company and current role). Tools get it
@@ -26,25 +23,8 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
   // If the caller were ever missing, refuse rather than guess.
   const caller = authInfo?.extra as Caller | undefined;
   if (!caller) throw new Error("No signed-in caller for this request.");
-  // Every note key starts with this, so each user reaches only their own notes
-  // (see notes.ts). Built only here, and only from the verified caller.
-  const notesPrefix = `org:${caller.orgId}:user:${caller.userId}:note:`;
   const server = new McpServer({ name: "learn-mcp-step-05", version: "0.1.0" });
-  // When a tool saves or deletes a note, tell clients the resource list
-  // changed. `handler` is defined below, but this only runs per request,
-  // after it exists.
-  //
-  // Delivery is limited. notify only reaches clients holding a
-  // subscriptions/listen stream on this same handler, whose event bus lives
-  // in one isolate's memory. And on Workers a request can't write to another
-  // request's stream, so a stream opened by a separate request doesn't get
-  // it (the write fails and is logged). Reliable delivery needs one place
-  // that holds the streams, such as a Durable Object. That is fine
-  // for now: the notification is only a hint to re-list, and resources/list
-  // is always the real answer.
-  registerTools(server, env.NOTES, notesPrefix, caller, () => handler.notify.resourcesChanged());
-  registerNoteResources(server, env.NOTES, notesPrefix);
-  registerPrompts(server);
+  registerTools(server, caller);
   return server;
 }
 

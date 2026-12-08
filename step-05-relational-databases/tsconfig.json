@@ -6,6 +6,8 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "isolatedModules": true,
+    // scripts/ runs straight in Node 24, which needs the ".ts" in imports.
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -13,5 +15,5 @@
     // Worker types (Env, ExportedHandler, fetch) come from `wrangler types`.
     "types": ["./worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"]
 }

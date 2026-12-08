@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAuth } from "../src/auth";
-import { mcpClient, rpc, signUp, textOf } from "./mcp";
+import { createAuth } from "../../src/auth";
+import { mcpClient, rpc, signUp, textOf } from "../setup/mcp";
 
 /** POSTs a tools/list to /mcp with the given Authorization header (or none). */
 function listTools(authorization?: string): Promise<Response> {
@@ -40,7 +40,7 @@ describe("/mcp requires a valid token", () => {
 
   it("serves a signed-in user", async () => {
     const result = await rpc<{ tools: { name: string }[] }>("tools/list");
-    expect(result.tools.map((tool) => tool.name)).toContain("list_notes");
+    expect(result.tools.map((tool) => tool.name)).toContain("list_company_members");
   });
 
   it("refuses a valid token once the user is no longer in the company", async () => {
@@ -61,25 +61,6 @@ async function clientFor(name: string) {
   const user = await signUp(name);
   return { ...user, ...mcpClient((request) => exports.default.fetch(request), user.token) };
 }
-
-describe("each user sees only their own notes", () => {
-  it("doesn't let one user read, list or delete another user's note", async () => {
-    const alice = await clientFor("Alice");
-    const bob = await clientFor("Bob");
-    const saved = await alice.call("create_note", { customer: "Karachi Foods", title: "Alice's note", body: "private" });
-    const id = saved.structuredContent?.id as string;
-
-    // Bob knows the id, but it isn't under his prefix, so it doesn't exist for him.
-    expect((await bob.call("get_note", { id })).isError).toBe(true);
-    const bobsList = await bob.call("list_notes", {});
-    expect((bobsList.structuredContent?.notes as { id: string }[]).map((n) => n.id)).not.toContain(id);
-    expect((await bob.call("delete_note", { id })).structuredContent?.deleted).toBe(false);
-
-    // Alice still has it, untouched, and it is stored under her own prefix.
-    expect((await alice.call("get_note", { id })).structuredContent?.body).toBe("private");
-    expect(await env.NOTES.get(`org:${alice.orgId}:user:${alice.userId}:note:${id}`)).not.toBeNull();
-  });
-});
 
 describe("list_company_members is for admins only", () => {
   it("lists the company for an admin", async () => {
@@ -209,7 +190,7 @@ describe("client metadata documents", () => {
 });
 
 describe("two people in the same company", () => {
-  it("each see only their own notes, and a refreshed token carries the current company", async () => {
+  it("a refreshed token carries the current company, and only the admin lists the members", async () => {
     const admin = await clientFor("Ada");
     const staff = await signUp("Sam");
 
@@ -239,12 +220,6 @@ describe("two people in the same company", () => {
     const { access_token } = (await refreshed.json()) as { access_token: string };
     expect(JSON.parse(atob(access_token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).org).toBe(admin.orgId);
     const sam = mcpClient((request) => exports.default.fetch(request), access_token);
-
-    // Same company, but notes are per user: Sam can't see Ada's note.
-    const saved = await admin.call("create_note", { customer: "Karachi Foods", title: "Ada's note", body: "private" });
-    const id = saved.structuredContent?.id as string;
-    expect((await sam.call("get_note", { id })).isError).toBe(true);
-    expect((await sam.call("list_notes", {})).structuredContent?.notes).toEqual([]);
 
     // Ada, the admin, sees both people; Sam, a member, is refused the list.
     const members = (await admin.call("list_company_members", {})).structuredContent?.members as { role: string }[];
