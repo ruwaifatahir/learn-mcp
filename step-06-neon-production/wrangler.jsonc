@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-09",
+  // No preview URLs: each uploaded version would get its own public address
+  // using the live database, KV and secret, before anyone reviewed it.
+  "preview_urls": false,
+  // Business data lives in Neon Postgres (src/db.ts). Its connection string is
+  // a secret, never a var: `npx wrangler secret put DATABASE_URL` for the
+  // deployed Worker, and .dev.vars (your dev branch) for local runs.
+  // Some libraries import "zod/v4" and others "zod". Bundled separately they
+  // become two copies of Zod that don't recognise each other's schemas, and
+  // the Worker stops at startup with "ZodLazy is not a constructor". One name
+  // for both keeps a single copy.
+  "alias": {
+    "zod/v4": "zod",
+  },
+  // The server's public address, used by Better Auth for its issuer and
+  // redirects. .dev.vars overrides it with http://localhost:8787 locally.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.hausofagents.workers.dev",
+  },
+  // Better Auth's database: users, sessions, companies and OAuth clients.
+  // D1 holds auth data only; business data goes to Neon. Step 6 has its own
+  // database, so step 5's sign-ins are never touched. Created with
+  // `npx wrangler d1 create learn-mcp-step-06-auth`. Schema changes are
+  // numbered SQL files in migrations/, applied with
+  // `npx wrangler d1 migrations apply learn-mcp-step-06-auth --local` (then --remote).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "3b7b2926-77bd-49e7-96bf-b35b136bf181",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}
