@@ -45,3 +45,7 @@ Other gaps closed (lesson 19.10):
 What I learnt: How row level security protect the rows with dynamic context. 
 What was hard: Nothing was that hard once I grabbed the concepts. Reading sql was maybe a challenge for me. That's why I plan to learn DBMS and SQL on my own. 
 What I would learn on my own: RLS in detail
+
+## Practice
+
+Practice: 1 B, 2 C, 3 A, 4 D, 5 B, 6 C, 7 C, 8 C, 9 C, 10 B, 11 A, 12 B, 13 D, 14 A, 15 C (11/15; missed 6, 7, 12, 14)
