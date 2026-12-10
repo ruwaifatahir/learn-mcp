@@ -8,7 +8,7 @@ import { copyDemoData } from "../../scripts/seed.ts";
 let client: pg.Client;
 
 beforeEach(async () => {
-  client = new pg.Client({ connectionString: env.DATABASE_URL });
+  client = new pg.Client({ connectionString: env.TEST_OWNER_DATABASE_URL });
   client.on("error", () => {}); // see src/db.ts
   await client.connect();
 });
@@ -45,7 +45,8 @@ describe("the normalised sales tables", () => {
     const { rows } = await client.query<{ flat: string; normalised: string }>(`
       SELECT
         (SELECT sum(price::numeric * qty::int) FROM staging.flat_sales f,
-           unnest(string_to_array(f.unit_price, ', '), string_to_array(f.quantity, ', ')) AS c(price, qty)) AS flat,
+           unnest(string_to_array(f.unit_price, ', '), string_to_array(f.quantity, ', ')) AS c(price, qty)
+         WHERE f.org_id = 'demo') AS flat,
         (SELECT sum(unit_price * quantity) FROM order_items WHERE org_id = 'demo') AS normalised`);
     expect(rows[0]!.normalised).toBe(rows[0]!.flat);
   });
@@ -108,5 +109,27 @@ describe("the seed script", () => {
     }
     await expect(copyDemoData(client, orgId)).rejects.toThrow("already has sales data");
     await expect(copyDemoData(client, "demo")).rejects.toThrow("is not a company ID");
+  });
+
+  it("works for an owner that can't skip row-level security, because it sets the company itself", async () => {
+    // The local test owner is a superuser, which skips every policy, and so
+    // does Neon's neondb_owner. So the script runs here as a role with only
+    // the rights it needs and no BYPASSRLS: forced row-level security applies
+    // to it, and without set_config it would read and write nothing.
+    await client.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'test_seed_no_bypass') THEN CREATE ROLE test_seed_no_bypass NOBYPASSRLS; END IF;
+    END $$`);
+    await client.query("GRANT USAGE ON SCHEMA staging TO test_seed_no_bypass");
+    await client.query("GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public, staging TO test_seed_no_bypass");
+    const orgId = `test_${crypto.randomUUID().slice(0, 8)}`;
+    await client.query("SET ROLE test_seed_no_bypass");
+    try {
+      expect(await copyDemoData(client, orgId)).toBe(421);
+    } finally {
+      await client.query("RESET ROLE");
+    }
+    for (const table of ["categories", "customers", "products", "orders", "order_items", "staging.flat_sales"]) {
+      expect(await count(table, orgId)).toBe(await count(table, "demo"));
+    }
   });
 });

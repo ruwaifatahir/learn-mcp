@@ -8,10 +8,10 @@
     "deploy": "wrangler deploy",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",
-    "migrate": "dbmate --env-file .dev.vars --no-dump-schema --migration-lock up",
-    "migrate:status": "dbmate --env-file .dev.vars status",
+    "migrate": "dbmate --env-file .env --no-dump-schema --migration-lock up",
+    "migrate:status": "dbmate --env-file .env status",
     "migrate:new": "dbmate new",
-    "seed": "node --env-file-if-exists=.dev.vars scripts/seed.ts",
+    "seed": "node --env-file-if-exists=.env scripts/seed.ts",
     "neon": "neonctl",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down"

@@ -5,8 +5,19 @@ import { defineConfig } from "vitest/config";
 // name is new for every run; test/setup/global-setup.ts creates and migrates it
 // with dbmate, and drops it when the run ends. sslmode=disable because the
 // local Postgres has no TLS, and dbmate would otherwise insist on it.
-const testDatabaseUrl = `postgres://postgres:postgres@localhost:54329/test_${Date.now()}_${Math.floor(Math.random() * 1e6)}?sslmode=disable`;
+const testDatabase = `test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+const testDatabaseUrl = `postgres://postgres:postgres@localhost:54329/${testDatabase}?sslmode=disable`;
 process.env.TEST_DATABASE_URL = testDatabaseUrl;
+
+// The Worker reaches that database only through its HYPERDRIVE binding, as the
+// connector role, exactly as in production. Not as postgres: a superuser
+// skips row-level security, so tests run as it would prove nothing.
+// global-setup.ts gives the role this throwaway password on the local server.
+// 127.0.0.1, not localhost: the local Hyperdrive proxy tries IPv6 (::1) first,
+// where Docker isn't listening, and every connection then waits 2 seconds.
+process.env.TEST_CONNECTOR_PASSWORD = "connector-test-only";
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE =
+  `postgres://stockroom_connector:${process.env.TEST_CONNECTOR_PASSWORD}@127.0.0.1:54329/${testDatabase}?sslmode=disable`;
 
 // Runs the tests inside the Workers runtime (workerd), using the same
 // wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
@@ -19,8 +30,10 @@ export default defineConfig({
           // Fixed values, so tests don't depend on anyone's .dev.vars.
           BETTER_AUTH_URL: "http://localhost:8787",
           BETTER_AUTH_SECRET: "test-secret-for-vitest-only-not-used-anywhere-else",
-          // Never your Neon branch: the throwaway database made for this run.
-          DATABASE_URL: testDatabaseUrl,
+          // The owner of this run's throwaway database, for test fixtures only
+          // (loading demo data, checking rows by hand). Never your Neon branch,
+          // and the Worker's own code never reads it.
+          TEST_OWNER_DATABASE_URL: testDatabaseUrl,
           // The auth tables; test/setup/mcp.ts applies them to the test D1 database.
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),
         },

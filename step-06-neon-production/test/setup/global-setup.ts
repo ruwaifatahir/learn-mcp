@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import pg from "pg";
 
 /**
  * Runs once per `npm test`, in Node, before any test file. Each run owns a
@@ -9,11 +10,28 @@ import { join } from "node:path";
  * against the real schema, and also prove the migrations apply cleanly to
  * an empty database. The database is dropped when the run ends.
  */
-export default function setup() {
+export default async function setup() {
   const url = process.env.TEST_DATABASE_URL!;
   dbmate(url, "create");
   dbmate(url, "up");
+  await allowConnectorLogin(url);
   return () => dbmate(url, "drop");
+}
+
+/**
+ * Migration 0006 creates the connector role without a password (a migration
+ * is committed). Here it gets the throwaway test password vitest.config.ts
+ * gave the Worker's HYPERDRIVE binding, on the local test server only, the
+ * way you do by hand on a Neon branch (.env.example).
+ */
+async function allowConnectorLogin(url: string): Promise<void> {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(`ALTER ROLE stockroom_connector WITH LOGIN PASSWORD ${client.escapeLiteral(process.env.TEST_CONNECTOR_PASSWORD!)}`);
+  } finally {
+    await client.end();
+  }
 }
 
 /** Runs one dbmate command against `url`, with Node itself, so no shell is involved. */

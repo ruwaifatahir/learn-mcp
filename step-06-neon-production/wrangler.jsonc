@@ -7,9 +7,8 @@
   // No preview URLs: each uploaded version would get its own public address
   // using the live database, KV and secret, before anyone reviewed it.
   "preview_urls": false,
-  // Business data lives in Neon Postgres (src/db.ts). Its connection string is
-  // a secret, never a var: `npx wrangler secret put DATABASE_URL` for the
-  // deployed Worker, and .dev.vars (your dev branch) for local runs.
+  // Business data lives in Neon Postgres, reached only through Hyperdrive
+  // (src/db.ts). The Worker holds no connection string of its own.
   // Some libraries import "zod/v4" and others "zod". Bundled separately they
   // become two copies of Zod that don't recognise each other's schemas, and
   // the Worker stops at startup with "ZodLazy is not a constructor". One name
@@ -35,6 +34,21 @@
       "database_name": "learn-mcp-step-06-auth",
       "database_id": "3b7b2926-77bd-49e7-96bf-b35b136bf181",
       "migrations_dir": "migrations",
+    },
+  ],
+  // Hyperdrive: a pool of connections to the Neon step-06 branch (production),
+  // logged in as the connector role (db/migrations/0006), never the owner.
+  // Created with `npx wrangler hyperdrive create learn-mcp-step-06
+  // --caching-disabled --connection-string=<connector, direct endpoint>`.
+  // To change the connector's password, see .env.example.
+  // Caching is off because the cache can't see the company set in each
+  // transaction (src/db.ts). Check with `npx wrangler hyperdrive get <id>`.
+  // Locally, wrangler dev connects straight to step-06-dev instead, using
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "517d6dfc663348a7affecc5068302d6e",
     },
   ],
   "observability": {

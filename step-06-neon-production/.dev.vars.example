@@ -1,5 +1,7 @@
-# Local secrets for `wrangler dev` go in .dev.vars (never committed).
-# Copy this file to .dev.vars and fill in the values.
+# The Worker's local secrets. Copy this file to .dev.vars (never committed).
+# wrangler dev hands everything in .dev.vars to the Worker, so no database
+# password goes here: those are in .env (see .env.example). The Worker reaches
+# Neon only through its Hyperdrive binding, as the connector role.
 
 # Signs sessions and encrypts the token-signing keys. Make one with:
 #   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
@@ -7,7 +9,3 @@ BETTER_AUTH_SECRET=replace-with-a-long-random-value
 
 # The local address `npm run dev` serves on. Overrides the deployed URL in wrangler.jsonc.
 BETTER_AUTH_URL=http://localhost:8787
-
-# Your Neon **dev** branch (Neon console, Connect), used by `npm run dev` and
-# `npm run migrate`. Never the step-06 branch, and never committed.
-DATABASE_URL=postgresql://<user>:<password>@<host>/<database>?sslmode=require

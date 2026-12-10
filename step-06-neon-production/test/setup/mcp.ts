@@ -212,3 +212,27 @@ function firstMessage(body: string, response: Response): string {
 // The client most tests use: this Worker's own /mcp, signed in as a new user.
 export const testUser = await signUp("Tester");
 export const { rpc, rpcError, call, listenAck } = mcpClient((request) => exports.default.fetch(request), testUser.token);
+
+/**
+ * One call of every tool that reads business data, with arguments that reach
+ * every query it can run (every question, every grouping, list_orders with
+ * and without filters and a cursor). The data matrix (test/mcp/matrix.test.ts)
+ * and the query check (test/mcp/queries.test.ts) both call each of these.
+ */
+export const READ_CALLS: [tool: string, args: Record<string, unknown>][] = [
+  ["describe_schema", {}],
+  ...[
+    "monthly_revenue", "top_products", "top_customers", "revenue_by_category", "revenue_by_city",
+    "average_order_value", "recent_orders", "inactive_customers", "price_changes", "slowest_products",
+  ].map((question): [string, Record<string, unknown>] => ["answer_business_question", { question }]),
+  ...["total_revenue", "revenue_by_category", "customers", "products"].map(
+    (question): [string, Record<string, unknown>] => ["compare_designs", { question }],
+  ),
+  ["list_orders", {}],
+  ["list_orders", { customer: "e", product: "a", date_from: "2026-01-01", date_to: "2026-11-30", limit: 5 }],
+  // A cursor list_orders could have given out: orders before 2026-11-01, order_id 400.
+  ["list_orders", { cursor: btoa(JSON.stringify({ d: "2026-11-01", id: 400 })).replace(/=+$/, "") }],
+  ["get_sales_summary", { group_by: "month" }],
+  ["get_sales_summary", { group_by: "product", date_from: "2026-06-01" }],
+  ["get_sales_summary", { group_by: "customer", limit: 3 }],
+];

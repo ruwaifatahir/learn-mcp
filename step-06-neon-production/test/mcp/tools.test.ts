@@ -12,7 +12,7 @@ describe("tool definitions", () => {
     const { tools: list } = await rpc<{ tools: Tool[] }>("tools/list");
     const tools = Object.fromEntries(list.map((t) => [t.name, t]));
 
-    expect(Object.keys(tools).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "list_company_members"]);
+    expect(Object.keys(tools).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
     // A "null" type makes a schema less portable: some clients reject it.
     expect(JSON.stringify(list)).not.toContain('"null"');
     for (const tool of list) {
@@ -20,8 +20,12 @@ describe("tool definitions", () => {
       expect(tool.outputSchema).toBeDefined();
       expect(tool.annotations?.openWorldHint).toBe(false);
     }
-    // Every tool in this step only reads.
-    for (const tool of list) expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    // Every tool but create_order only reads.
+    for (const tool of list.filter((t) => t.name !== "create_order")) {
+      expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    }
+    // create_order writes, destroys nothing, and makes a new order on every call.
+    expect(tools.create_order?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
   });
 });
 

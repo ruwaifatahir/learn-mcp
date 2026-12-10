@@ -12,7 +12,7 @@ type Row = Record<string, string | number>;
 let demoRevenue: number;
 
 beforeAll(async () => {
-  const client = new pg.Client({ connectionString: env.DATABASE_URL });
+  const client = new pg.Client({ connectionString: env.TEST_OWNER_DATABASE_URL });
   client.on("error", () => {}); // see src/db.ts
   await client.connect();
   try {

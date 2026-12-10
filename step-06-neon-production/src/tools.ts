@@ -1,8 +1,10 @@
-import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import type { Caller } from "./auth";
-import { withDb } from "./db";
+import { forTenant } from "./db";
+import { guard } from "./guard";
+import { registerOrderTools } from "./orders";
 
 // The fixed queries. The sales tools never take SQL from the model: the model
 // picks a name, and the name selects one of these files. Each file is plain SQL
@@ -120,7 +122,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
     },
     async () =>
       guard("describe_schema", "The sales database could not be reached just now. Try describe_schema again in a moment.", () =>
-        withDb(async (client) => {
+        forTenant(caller, async (client) => {
           // Read from Postgres's own catalog, so the answer always matches the
           // real tables. The structure is the same for every company.
           const tableNames = ["customers", "categories", "products", "orders", "order_items"];
@@ -223,7 +225,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
         "answer_business_question",
         `The sales database could not be reached just now. Try answer_business_question with "${question}" again in a moment.`,
         () =>
-          withDb(async (client) => {
+          forTenant(caller, async (client) => {
             // Each name the model can pick, and the query it runs.
             const QUESTIONS = {
               monthly_revenue: monthlyRevenue,
@@ -284,7 +286,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
         "compare_designs",
         `The sales database could not be reached just now. Try compare_designs with "${question}" again in a moment.`,
         () =>
-          withDb(async (client) => {
+          forTenant(caller, async (client) => {
             // Without data in both designs there is nothing to compare, and
             // empty results would look like the designs agree.
             const { rows: found } = await client.query<{ flat: boolean; normalized: boolean }>(
@@ -312,21 +314,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
           }),
       ),
   );
-}
 
-/**
- * Runs a tool's database work and turns an unexpected failure (a database
- * that is down, a dropped connection, a timeout) into a recoverable error, so
- * a tool never throws to the client. The model gets text saying what to do
- * next (book lesson 17.3); the real error is only logged, because it may hold
- * internal details and the model can't fix it.
- */
-async function guard(tool: string, onFailure: string, work: () => Promise<CallToolResult>): Promise<CallToolResult> {
-  try {
-    return await work();
-  } catch (error) {
-    // Only the error, never the rows: they are the customer's data.
-    console.error(JSON.stringify({ event: "tool_failed", tool, error: String(error) }));
-    return { isError: true, content: [{ type: "text", text: onFailure }] };
-  }
+  // list_orders and get_sales_summary (and, next, the order writes).
+  registerOrderTools(server, caller);
 }
