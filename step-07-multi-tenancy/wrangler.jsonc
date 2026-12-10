@@ -1,0 +1,57 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-10",
+  // No preview URLs: each uploaded version would get its own public address
+  // using the live database, KV and secret, before anyone reviewed it.
+  "preview_urls": false,
+  // Business data lives in Neon Postgres, reached only through Hyperdrive
+  // (src/db.ts). The Worker holds no connection string of its own.
+  // Some libraries import "zod/v4" and others "zod". Bundled separately they
+  // become two copies of Zod that don't recognise each other's schemas, and
+  // the Worker stops at startup with "ZodLazy is not a constructor". One name
+  // for both keeps a single copy.
+  "alias": {
+    "zod/v4": "zod",
+  },
+  // The server's public address, used by Better Auth for its issuer and
+  // redirects. .dev.vars overrides it with http://localhost:8787 locally.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-07.hausofagents.workers.dev",
+  },
+  // Better Auth's database: users, sessions, companies and OAuth clients.
+  // D1 holds auth data only; business data goes to Neon. Step 7 has its own
+  // database, so step 6's sign-ins are never touched. Created with
+  // `npx wrangler d1 create learn-mcp-step-07-auth`. Schema changes are
+  // numbered SQL files in migrations/, applied with
+  // `npx wrangler d1 migrations apply learn-mcp-step-07-auth --local` (then --remote).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-07-auth",
+      "database_id": "a3993692-29cd-4b0a-87b8-01f7465819bd",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Hyperdrive: a pool of connections to the Neon step-07 branch (production),
+  // logged in as the connector role (db/migrations/0006), never the owner.
+  // Created with `npx wrangler hyperdrive create learn-mcp-step-07
+  // --caching-disabled --connection-string=<connector, direct endpoint>`.
+  // To change the connector's password, see .env.example.
+  // Caching is off because the cache can't see the company set in each
+  // transaction (src/db.ts). Check with `npx wrangler hyperdrive get <id>`.
+  // Locally, wrangler dev connects straight to step-07-dev instead, using
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "d96cce956528449298f8f721b0ad8435",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}
