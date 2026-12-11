@@ -4,6 +4,8 @@ Done when: My MCP server can serve multiple companies from a single deployment, 
 
 What I want to learn: How silo will actually work in action. 
 
+Practice: 1 D, 2 B, 3 A, 4 C, 5 B, 6 D, 7 C, 8 A, 9 B, 10 C, 11 A, 12 B, 13 D, 14 A, 15 D (15/15)
+
 ## Reflection
 
 What I learnt: How silo and pool model works together. 
