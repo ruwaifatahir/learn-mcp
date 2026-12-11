@@ -1,8 +1,9 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import { CONSENT_PAGE, SIGN_IN_PAGE, createAuth, type Caller } from "./auth";
+import { CONSENT_PAGE, SELECT_COMPANY_PAGE, SIGN_IN_PAGE, createAuth } from "./auth";
 import { authPage } from "./pages";
+import { resolveTenant, type TenantContext } from "./tenant";
 import { registerTools } from "./tools";
 
 // The one path this Worker serves.
@@ -15,16 +16,17 @@ const MCP_ROUTE = "/mcp";
  * `cloudflare:workers` import.
  *
  * `authInfo` is what the /mcp route below passed in after checking the token:
- * its `extra` is the caller (user, company and current role). Tools get it
- * from here, never from their own arguments.
+ * its `extra` is the tenant context (company, user, role, tier), resolved
+ * once for this request by src/tenant.ts. Every tool (and any resource or
+ * prompt added later) gets it from here, never from its own arguments.
  */
 function createServer({ authInfo }: McpRequestContext): McpServer {
-  // Only the /mcp route below calls this, and only after checking the token.
-  // If the caller were ever missing, refuse rather than guess.
-  const caller = authInfo?.extra as Caller | undefined;
-  if (!caller) throw new Error("No signed-in caller for this request.");
+  // Only the /mcp route below calls this, and only after resolving the tenant.
+  // If the context were ever missing, refuse rather than guess.
+  const tenant = authInfo?.extra?.tenant as TenantContext | undefined;
+  if (!tenant) throw new Error("No tenant context for this request.");
   const server = new McpServer({ name: "learn-mcp-step-07", version: "0.1.0" });
-  registerTools(server, caller);
+  registerTools(server, tenant);
   return server;
 }
 
@@ -50,41 +52,42 @@ export default {
     if (url.pathname === MCP_ROUTE) {
       const resource = new URL(MCP_ROUTE, env.BETTER_AUTH_URL).toString();
       return requireMcpAuth(createAuth(env), async (request, claims) => {
-        // Who and which company: from the verified token (`org` is added in
-        // auth.ts). A missing claim becomes "undefined", which matches no
-        // member row below, so it is refused like any non-member.
-        const userId = String(claims.sub);
-        const orgId = String(claims.org);
-
-        // Their role, looked up now, on every request, so removing someone or
-        // changing their role takes effect on their next call.
-        const member = await env.DB.prepare(`SELECT role FROM member WHERE userId = ? AND organizationId = ?`)
-          .bind(userId, orgId)
-          .first<{ role: string }>();
-        if (!member) {
+        // The one place a request's company is decided: the verified token's
+        // `org` (picked when the user connected, see auth.ts), checked against
+        // the member table now, with the current role (src/tenant.ts).
+        const requestId = crypto.randomUUID();
+        // The tier is read from Neon, which can be briefly unreachable: then
+        // say so and refuse, rather than guess the company's database.
+        const tenant = await resolveTenant(env.DB, claims, requestId).catch((error: unknown) => {
+          console.error(JSON.stringify({ event: "tenant_unresolved", orgId: claims.org, userId: claims.sub, requestId, error: String(error) }));
+          return null;
+        });
+        if (!tenant) {
           return Response.json(
-            { error: "forbidden", error_description: "You are no longer a member of this company. Reconnect to sign in again." },
-            { status: 403 },
+            { error: "temporarily_unavailable", error_description: "Your company's data can't be reached just now. Try again in a moment." },
+            { status: 503 },
           );
+        }
+        if ("refused" in tenant) {
+          return Response.json({ error: "forbidden", error_description: tenant.refused }, { status: 403 });
         }
 
         // Hand the request to the MCP server. AuthInfo is the SDK's type: it
-        // requires token, clientId and scopes, and `extra` carries our caller.
-        const caller: Caller = { userId, orgId, role: member.role };
+        // requires token, clientId and scopes, and `extra` carries the tenant.
         return handler.fetch(request, {
           authInfo: {
             token: request.headers.get("Authorization")?.replace(/^\S+ /, "") ?? "",
             clientId: String(claims.azp),
             scopes: String(claims.scope ?? "").split(" ").filter(Boolean),
             expiresAt: claims.exp,
-            extra: caller,
+            extra: { tenant },
           },
         });
       }, { resource })(request);
     }
 
-    // The sign-in and consent pages Better Auth sends the browser to.
-    if ([SIGN_IN_PAGE, CONSENT_PAGE].includes(url.pathname) && request.method === "GET") {
+    // The sign-in, company and consent pages Better Auth sends the browser to.
+    if ([SIGN_IN_PAGE, SELECT_COMPANY_PAGE, CONSENT_PAGE].includes(url.pathname) && request.method === "GET") {
       return authPage(url.pathname);
     }
 

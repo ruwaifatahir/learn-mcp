@@ -12,7 +12,20 @@ describe("tool definitions", () => {
     const { tools: list } = await rpc<{ tools: Tool[] }>("tools/list");
     const tools = Object.fromEntries(list.map((t) => [t.name, t]));
 
-    expect(Object.keys(tools).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
+    expect(Object.keys(tools).sort()).toEqual([
+      "add_company_member",
+      "answer_business_question",
+      "compare_designs",
+      "create_order",
+      "describe_schema",
+      "get_company_settings",
+      "get_sales_summary",
+      "list_company_members",
+      "list_my_companies",
+      "list_orders",
+      "remove_company_member",
+      "update_company_settings",
+    ]);
     // A "null" type makes a schema less portable: some clients reject it.
     expect(JSON.stringify(list)).not.toContain('"null"');
     for (const tool of list) {
@@ -20,12 +33,18 @@ describe("tool definitions", () => {
       expect(tool.outputSchema).toBeDefined();
       expect(tool.annotations?.openWorldHint).toBe(false);
     }
-    // Every tool but create_order only reads.
-    for (const tool of list.filter((t) => t.name !== "create_order")) {
+    // Every tool but these four only reads.
+    const writers = ["create_order", "add_company_member", "remove_company_member", "update_company_settings"];
+    for (const tool of list.filter((t) => !writers.includes(t.name))) {
       expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
     // create_order writes, destroys nothing, and makes a new order on every call.
     expect(tools.create_order?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+    // add_company_member writes, destroys nothing, and a repeat adds no one twice.
+    expect(tools.add_company_member?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+    // Removing someone and overwriting settings destroy something, but a repeat changes nothing more.
+    expect(tools.remove_company_member?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    expect(tools.update_company_settings?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
   });
 });
 

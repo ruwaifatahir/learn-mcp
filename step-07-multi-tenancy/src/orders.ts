@@ -1,6 +1,6 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "./auth";
+import type { TenantContext } from "./tenant";
 import { forTenant } from "./db";
 import { guard } from "./guard";
 
@@ -11,14 +11,14 @@ import summaryByCustomer from "./sql/summary/by_customer.sql";
 
 /**
  * The tools for paging through orders and summing them up. Like every tool,
- * they take the company from `caller` (the verified token), never from their
+ * they take the company from `tenant` (the verified token), never from their
  * arguments, and run their queries through forTenant.
  *
  * Both keep their answers small enough for the model's context: list_orders
  * returns one page at a time, and get_sales_summary returns a limited number
  * of groups plus the true totals over all of them.
  */
-export function registerOrderTools(server: McpServer, caller: Caller): void {
+export function registerOrderTools(server: McpServer, tenant: TenantContext): void {
   server.registerTool(
     "list_orders",
     {
@@ -80,14 +80,14 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
       const customerPattern = customer === undefined ? null : `%${customer.replace(/[\\%_]/g, "\\$&")}%`;
       const productPattern = product === undefined ? null : `%${product.replace(/[\\%_]/g, "\\$&")}%`;
 
-      return guard("list_orders", "The orders could not be read just now. Nothing was changed. Try list_orders again in a moment.", () =>
-        forTenant(caller, async (client) => {
+      return guard(tenant, "list_orders", "The orders could not be read just now. Nothing was changed. Try list_orders again in a moment.", () =>
+        forTenant(tenant, async (client) => {
           // One more than a page: if it comes back, another page follows.
           const { rows } = await client.query<{
             order_id: number; order_number: string; order_date: string; customer: string; city: string;
             lines: number; units: number; total: number; matching_orders: number;
           }>(listOrdersSql, [
-            caller.orgId, date_from ?? null, date_to ?? null, customerPattern, productPattern,
+            tenant.orgId, date_from ?? null, date_to ?? null, customerPattern, productPattern,
             after?.d ?? null, after?.id ?? null, limit + 1,
           ]);
           const page = rows.slice(0, limit);
@@ -151,11 +151,11 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
         const text = `date_from (${date_from}) is after date_to (${date_to}). Swap them, or leave one out.`;
         return { isError: true, content: [{ type: "text", text }] };
       }
-      return guard("get_sales_summary", "Sales could not be totalled just now. Try get_sales_summary again in a moment.", () =>
-        forTenant(caller, async (client) => {
+      return guard(tenant, "get_sales_summary", "Sales could not be totalled just now. Try get_sales_summary again in a moment.", () =>
+        forTenant(tenant, async (client) => {
           const QUERIES = { month: summaryByMonth, product: summaryByProduct, customer: summaryByCustomer };
           const { rows } = await client.query<Record<string, string | number>>(QUERIES[group_by], [
-            caller.orgId, date_from ?? null, date_to ?? null, limit,
+            tenant.orgId, date_from ?? null, date_to ?? null, limit,
           ]);
           // Each row is one group plus the totals over all groups (the same on every row).
           const groups = rows.map(({ total_groups: _g, total_orders: _o, total_units: _u, total_revenue: _r, ...group }) => group);
@@ -237,18 +237,18 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
         return { isError: true, content: [{ type: "text", text }] };
       }
 
-      return guard("create_order", "The order could not be saved just now, and nothing was saved. Try create_order again in a moment.", () =>
+      return guard(tenant, "create_order", "The order could not be saved just now, and nothing was saved. Try create_order again in a moment.", () =>
         // A write transaction: the order and all its lines are saved together
         // at COMMIT, or, if anything fails, forTenant rolls everything back.
         // The result type is stated: with several different returns, older
         // TypeScript (like the editor's) would widen type: "text" to string.
         forTenant<CallToolResult>(
-          caller,
+          tenant,
           async (client) => {
             // One order number at a time per company: two orders created at
             // once would otherwise both pick the same next number. The lock is
             // released at the end of this transaction.
-            await client.query("SELECT pg_advisory_xact_lock(hashtext('order_number:' || $1))", [caller.orgId]);
+            await client.query("SELECT pg_advisory_xact_lock(hashtext('order_number:' || $1))", [tenant.orgId]);
 
             // The customer, by exact name or email, in this company only. A
             // customer of another company is "not found", exactly like one
@@ -256,7 +256,7 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
             const { rows: customers } = await client.query<{ customer_id: number; name: string; email: string }>(
               `SELECT customer_id, name, email FROM customers
                WHERE org_id = $1 AND (lower(email) = lower($2) OR lower(name) = lower($2))`,
-              [caller.orgId, customer],
+              [tenant.orgId, customer],
             );
             if (customers.length === 0) {
               const text = `No customer named "${customer}" in your company. Check the spelling, or use the customer's email.`;
@@ -271,7 +271,7 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
             // The products, by exact name, in this company only.
             const { rows: products } = await client.query<{ product_id: number; name: string }>(
               "SELECT product_id, name FROM products WHERE org_id = $1 AND lower(name) = ANY($2::text[])",
-              [caller.orgId, names],
+              [tenant.orgId, names],
             );
             const found = new Set(products.map((p) => p.name.toLowerCase()));
             const missing = items.filter((item) => !found.has(item.product.toLowerCase())).map((item) => `"${item.product}"`);
@@ -285,14 +285,14 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
             const { rows: numbers } = await client.query<{ next: number }>(
               `SELECT coalesce(max(substring(order_number FROM '^SO-([0-9]+)$')::int), 1000) + 1 AS next
                FROM orders WHERE org_id = $1`,
-              [caller.orgId],
+              [tenant.orgId],
             );
             const orderNumber = `SO-${numbers[0]!.next}`;
 
             const { rows: orders } = await client.query<{ order_id: number }>(
               `INSERT INTO orders (org_id, order_number, customer_id, order_date)
                VALUES ($1, $2, $3, $4) RETURNING order_id`,
-              [caller.orgId, orderNumber, buyer.customer_id, date],
+              [tenant.orgId, orderNumber, buyer.customer_id, date],
             );
             const orderId = orders[0]!.order_id;
 
@@ -315,7 +315,7 @@ export function registerOrderTools(server: McpServer, caller: Caller): void {
                FROM inserted i
                JOIN products p ON p.org_id = $1 AND p.product_id = i.product_id
                ORDER BY p.name`,
-              [caller.orgId, orderId, productIds, items.map((item) => item.quantity)],
+              [tenant.orgId, orderId, productIds, items.map((item) => item.quantity)],
             );
             const total = Math.round(lines.reduce((sum, line) => sum + line.line_total * 100, 0)) / 100;
 

@@ -8,6 +8,12 @@ import { defineConfig } from "vitest/config";
 const testDatabase = `test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const testDatabaseUrl = `postgres://postgres:postgres@localhost:54329/${testDatabase}?sslmode=disable`;
 process.env.TEST_DATABASE_URL = testDatabaseUrl;
+// A second database for this run, standing in for the retailer's own Neon
+// database (the HYPERDRIVE_RETAILER binding), so the tenant router is tested
+// against two real databases.
+const retailerDatabase = `${testDatabase}_retailer`;
+const retailerDatabaseUrl = `postgres://postgres:postgres@localhost:54329/${retailerDatabase}?sslmode=disable`;
+process.env.TEST_RETAILER_DATABASE_URL = retailerDatabaseUrl;
 
 // The Worker reaches that database only through its HYPERDRIVE binding, as the
 // connector role, exactly as in production. Not as postgres: a superuser
@@ -18,6 +24,8 @@ process.env.TEST_DATABASE_URL = testDatabaseUrl;
 process.env.TEST_CONNECTOR_PASSWORD = "connector-test-only";
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE =
   `postgres://stockroom_connector:${process.env.TEST_CONNECTOR_PASSWORD}@127.0.0.1:54329/${testDatabase}?sslmode=disable`;
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER =
+  `postgres://stockroom_connector:${process.env.TEST_CONNECTOR_PASSWORD}@127.0.0.1:54329/${retailerDatabase}?sslmode=disable`;
 
 // Runs the tests inside the Workers runtime (workerd), using the same
 // wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
@@ -34,6 +42,8 @@ export default defineConfig({
           // (loading demo data, checking rows by hand). Never your Neon branch,
           // and the Worker's own code never reads it.
           TEST_OWNER_DATABASE_URL: testDatabaseUrl,
+          // The same, for the retailer's stand-in database.
+          TEST_RETAILER_OWNER_DATABASE_URL: retailerDatabaseUrl,
           // The auth tables; test/setup/mcp.ts applies them to the test D1 database.
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),
         },

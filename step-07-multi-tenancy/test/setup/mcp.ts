@@ -10,17 +10,37 @@ await applyD1Migrations(env.DB, (env as unknown as { TEST_MIGRATIONS: D1Migratio
 const BASE = "http://localhost:8787";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 
+/** Every test user's password. */
+const PASSWORD = "password1234";
+
 /**
- * Signs a new user up and connects like Claude does, all through this Worker:
+ * Signs a new user up and connects like Claude does. Returns the tokens, the
+ * client they belong to, the user's email, and the user's ID and company ID
+ * (read from the access token).
+ */
+export function signUp(name: string) {
+  return connect({ name });
+}
+
+/**
+ * Connects an existing user again, as a new connection from Claude. If they
+ * are in more than one company, the company page asks which one, and
+ * `company` is the one this test picks there.
+ */
+export function signIn(email: string, company?: string) {
+  return connect({ email, company });
+}
+
+/**
+ * Connects like Claude does, all through this Worker:
  *   1. registers a client (DCR),
  *   2. starts sign-in at /authorize, which sends the browser to /sign-in,
- *   3. signs up there, which moves on to /consent,
+ *   3. signs up or in there, which moves on to /consent, or first to
+ *      /select-company for someone in more than one company,
  *   4. clicks Allow, which sends a code back to the client,
  *   5. swaps the code (with the PKCE verifier) for tokens.
- * Returns the tokens, the client they belong to, and the new user's ID and
- * company ID (read from the access token).
  */
-export async function signUp(name: string) {
+async function connect(who: { name: string } | { email: string; company?: string | undefined }) {
   // Cookies Better Auth sets (the session), sent back on the next calls like a browser would.
   let cookie = "";
   async function send(path: string, init: RequestInit = {}) {
@@ -66,10 +86,23 @@ export async function signUp(name: string) {
   });
   const signInUrl = (await send("/api/auth/oauth2/authorize?" + authorize)).headers.get("Location")!;
 
-  // 3. Sign up, then 4. Allow.
-  const email = `${name.toLowerCase()}-${crypto.randomUUID()}@example.com`;
-  const toConsent = await postJson("/api/auth/sign-up/email", { name, email, password: "password1234", oauth_query: queryOf(signInUrl) });
-  const toClient = await postJson("/api/auth/oauth2/consent", { accept: true, oauth_query: queryOf(toConsent.url) });
+  // 3. Sign up or in.
+  const email = "name" in who ? `${who.name.toLowerCase()}-${crypto.randomUUID()}@example.com` : who.email;
+  let next =
+    "name" in who
+      ? await postJson("/api/auth/sign-up/email", { name: who.name, email, password: PASSWORD, oauth_query: queryOf(signInUrl) })
+      : await postJson("/api/auth/sign-in/email", { email, password: PASSWORD, oauth_query: queryOf(signInUrl) });
+
+  // In more than one company: choose one, as the company page does.
+  const askedForCompany = new URL(next.url, BASE).pathname === "/select-company";
+  if (askedForCompany) {
+    if (!("company" in who) || !who.company) throw new Error(`${email} was asked to choose a company, and the test named none.`);
+    await postJson("/api/auth/organization/set-active", { organizationId: who.company });
+    next = await postJson("/api/auth/oauth2/continue", { postLogin: true, oauth_query: queryOf(next.url) });
+  }
+
+  // 4. Allow.
+  const toClient = await postJson("/api/auth/oauth2/consent", { accept: true, oauth_query: queryOf(next.url) });
   const code = new URL(toClient.url).searchParams.get("code")!;
 
   // 5. Swap the code for tokens.
@@ -86,8 +119,32 @@ export async function signUp(name: string) {
     }),
   });
   const tokens = (await tokenResponse.json()) as { access_token: string; refresh_token: string };
-  const claims = JSON.parse(atob(tokens.access_token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as { sub: string; org: string };
-  return { token: tokens.access_token, refreshToken: tokens.refresh_token, clientId, userId: claims.sub, orgId: claims.org };
+  const claims = claimsOf(tokens.access_token);
+  return {
+    token: tokens.access_token, refreshToken: tokens.refresh_token, clientId, email,
+    userId: claims.sub, orgId: claims.org, askedForCompany,
+  };
+}
+
+/** The claims of an access token (not verified: the Worker does that). */
+export function claimsOf(token: string): { sub: string; org: string } {
+  return JSON.parse(atob(token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")));
+}
+
+/** Swaps a refresh token for a new access token, as Claude does when one expires. */
+export function refresh(user: { refreshToken: string; clientId: string }): Promise<Response> {
+  return exports.default.fetch(
+    new Request(BASE + "/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { Origin: BASE, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: user.refreshToken,
+        client_id: user.clientId,
+        resource: BASE + "/mcp",
+      }),
+    }),
+  );
 }
 
 export type ToolResult = {

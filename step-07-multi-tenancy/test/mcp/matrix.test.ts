@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { copyDemoData } from "../../scripts/seed.ts";
-import type { Caller } from "../../src/auth";
+import type { TenantContext } from "../../src/tenant";
 import { forTenant } from "../../src/db";
 import { mcpClient, READ_CALLS, signUp, textOf, type ToolResult } from "../setup/mcp";
 
@@ -18,7 +18,7 @@ import { mcpClient, READ_CALLS, signUp, textOf, type ToolResult } from "../setup
 
 async function companyUser(name: string) {
   const user = await signUp(name);
-  const caller: Caller = { userId: user.userId, orgId: user.orgId, role: "admin" };
+  const caller: TenantContext = { userId: user.userId, orgId: user.orgId, role: "admin", tier: "shared", database: null, requestId: crypto.randomUUID() };
   return { ...user, caller, ...mcpClient((request) => exports.default.fetch(request), user.token) };
 }
 

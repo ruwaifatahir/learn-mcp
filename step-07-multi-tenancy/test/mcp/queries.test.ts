@@ -60,9 +60,21 @@ async function callSkippingRowLevelSecurity(tool: string, args: Record<string, u
 }
 
 describe("every tool query filters by org_id itself", () => {
-  it("covers every tool (list_company_members reads D1, not Neon)", async () => {
+  // The member tools and list_my_companies use D1, not Neon. The settings
+  // tools are checked company against company in test/mcp/company.test.ts,
+  // because the KV cache would answer the second run here.
+  it("covers every tool (the member tools use D1; the settings tools are in company.test.ts)", async () => {
     const { tools } = await a.rpc<{ tools: { name: string }[] }>("tools/list");
-    const covered = new Set([...READ_CALLS.map(([tool]) => tool), "create_order", "list_company_members"]);
+    const covered = new Set([
+      ...READ_CALLS.map(([tool]) => tool),
+      "create_order",
+      "list_company_members",
+      "add_company_member",
+      "remove_company_member",
+      "list_my_companies",
+      "get_company_settings",
+      "update_company_settings",
+    ]);
     expect(tools.map((tool) => tool.name).filter((name) => !covered.has(name))).toEqual([]);
   });
 

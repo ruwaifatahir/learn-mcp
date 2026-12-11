@@ -9,6 +9,7 @@
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",
     "migrate": "dbmate --env-file .env --no-dump-schema --migration-lock up",
+    "migrate:all": "node --env-file-if-exists=.env scripts/migrate-all.ts",
     "migrate:status": "dbmate --env-file .env status",
     "migrate:new": "dbmate new",
     "seed": "node --env-file-if-exists=.env scripts/seed.ts",

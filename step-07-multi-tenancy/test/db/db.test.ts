@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Caller } from "../../src/auth";
+import type { TenantContext } from "../../src/tenant";
 import { forTenant } from "../../src/db";
 
-const caller: Caller = { userId: "user-1", orgId: "org-db-test", role: "member" };
+const caller: TenantContext = { userId: "user-1", orgId: "org-db-test", role: "member", tier: "shared", database: null, requestId: "req-db-test" };
 
 describe("forTenant", () => {
   it("reaches this run's Postgres through the HYPERDRIVE binding, as the connector role", async () => {

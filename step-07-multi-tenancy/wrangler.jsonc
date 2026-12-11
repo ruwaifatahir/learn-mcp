@@ -45,10 +45,36 @@
   // transaction (src/db.ts). Check with `npx wrangler hyperdrive get <id>`.
   // Locally, wrangler dev connects straight to step-07-dev instead, using
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env.
+  //
+  // HYPERDRIVE_RETAILER: the enterprise retailer's own database (TENANCY.md),
+  // a separate Neon project (stockroom-retailer, branches step-07 and
+  // step-07-dev), with the same migrations and its own connector password.
+  // Created the same way: `npx wrangler hyperdrive create
+  // learn-mcp-step-07-retailer --caching-disabled --connection-string=...`.
+  // A company uses it only when its row in the tenants table names it
+  // (db/migrations/0008); src/db.ts is the only code that does. Locally it is
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER from .env.
+  // Each further enterprise company adds one binding named HYPERDRIVE_<NAME>.
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
       "id": "d96cce956528449298f8f721b0ad8435",
+    },
+    {
+      "binding": "HYPERDRIVE_RETAILER",
+      "id": "62dd5ce70d724a818290d22235cd5181",
+    },
+  ],
+  // Workers KV: a cache in front of Neon for each company's settings
+  // (src/company.ts). Every key is built by tenantKey() in src/tenant.ts, so
+  // it starts with org:<orgId>: and two companies never share an entry.
+  // Neon stays the source of truth: an update writes Neon, then deletes the
+  // cached entry. Created with `npx wrangler kv namespace create
+  // learn-mcp-step-07-cache`; no other step uses it.
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "c2bd8275512243b88b44ad5fb60eb180",
     },
   ],
   "observability": {

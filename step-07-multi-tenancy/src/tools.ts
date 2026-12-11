@@ -1,10 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { env } from "cloudflare:workers";
 import { z } from "zod";
-import type { Caller } from "./auth";
+import type { TenantContext } from "./tenant";
 import { forTenant } from "./db";
 import { guard } from "./guard";
 import { registerOrderTools } from "./orders";
+import { registerCompanyTools } from "./company";
 
 // The fixed queries. The sales tools never take SQL from the model: the model
 // picks a name, and the name selects one of these files. Each file is plain SQL
@@ -35,68 +35,16 @@ import compareCustomers from "./sql/compare/customers.sql";
 import compareProducts from "./sql/compare/products.sql";
 
 /**
- * Registers the tools. `caller` is the signed-in user, their company and
- * role, checked for this request (src/index.ts). Tools take the company from
- * here, never from their own arguments.
+ * Registers the tools. `tenant` is the signed-in user, their company and
+ * role, resolved once for this request (src/tenant.ts). Tools take the
+ * company from here, never from their own arguments. They never read its
+ * tier or database: forTenant (src/db.ts) picks the right database for them.
  *
  * Invalid input never reaches the handlers: the SDK checks it against each
  * tool's input schema first and returns our schema messages to the model as
  * an `isError` result.
  */
-export function registerTools(server: McpServer, caller: Caller): void {
-  server.registerTool(
-    "list_company_members",
-    {
-      title: "List company members",
-      description:
-        "Lists the people in the signed-in user's company: each person's name, email, role (admin or member) and when they joined. " +
-        "Only company admins may use it; for anyone else it returns an error saying so. " +
-        "Use it when an admin asks who is in their company or team.",
-      inputSchema: z.object({}),
-      outputSchema: z.object({
-        members: z.array(
-          z.object({
-            name: z.string(),
-            email: z.string(),
-            role: z.string().describe("admin or member"),
-            joinedAt: z.string().describe("When they joined the company, ISO 8601."),
-          }),
-        ),
-      }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    },
-    async () => {
-      // The role was read from the member table for this request (src/index.ts),
-      // so this check is made on every call. Hiding the tool from members
-      // wouldn't be enough: anyone who knows its name can still call it.
-      if (caller.role !== "admin") {
-        const text =
-          "Forbidden (403): only company admins can list the company's members, and you are a member. " +
-          "Ask an admin of your company if you need this list.";
-        return { isError: true, content: [{ type: "text", text }] };
-      }
-      return guard(
-        "list_company_members",
-        "The company directory could not be reached just now. Nothing was changed. Try list_company_members again in a moment.",
-        async () => {
-          // Only the caller's own company, from the verified token: never from input.
-          // The members live in the auth database (D1), read through the
-          // Worker's env like index.ts does. Business data lives in Neon (src/db.ts).
-          const { results: members } = await env.DB.prepare(
-            `SELECT u.name, u.email, m.role, m.createdAt AS joinedAt
-             FROM member m JOIN "user" u ON u.id = m.userId
-             WHERE m.organizationId = ? ORDER BY m.createdAt`,
-          )
-            .bind(caller.orgId)
-            .all<{ name: string; email: string; role: string; joinedAt: string }>();
-          const lines = members.map((m) => `- ${m.name} <${m.email}>, ${m.role}, joined ${m.joinedAt}`);
-          const text = `${members.length} member(s) in your company:\n${lines.join("\n")}`;
-          return { content: [{ type: "text", text }], structuredContent: { members } };
-        },
-      );
-    },
-  );
-
+export function registerTools(server: McpServer, tenant: TenantContext): void {
   server.registerTool(
     "describe_schema",
     {
@@ -121,8 +69,8 @@ export function registerTools(server: McpServer, caller: Caller): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () =>
-      guard("describe_schema", "The sales database could not be reached just now. Try describe_schema again in a moment.", () =>
-        forTenant(caller, async (client) => {
+      guard(tenant, "describe_schema", "The sales database could not be reached just now. Try describe_schema again in a moment.", () =>
+        forTenant(tenant, async (client) => {
           // Read from Postgres's own catalog, so the answer always matches the
           // real tables. The structure is the same for every company.
           const tableNames = ["customers", "categories", "products", "orders", "order_items"];
@@ -150,7 +98,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
                     (SELECT count(*) FROM products WHERE org_id = $1)::int AS products,
                     (SELECT count(*) FROM orders WHERE org_id = $1)::int AS orders,
                     (SELECT count(*) FROM order_items WHERE org_id = $1)::int AS order_items`,
-            [caller.orgId],
+            [tenant.orgId],
           );
 
           const tables = tableNames.map((name) => ({
@@ -222,10 +170,11 @@ export function registerTools(server: McpServer, caller: Caller): void {
     },
     async ({ question }) =>
       guard(
+        tenant,
         "answer_business_question",
         `The sales database could not be reached just now. Try answer_business_question with "${question}" again in a moment.`,
         () =>
-          forTenant(caller, async (client) => {
+          forTenant(tenant, async (client) => {
             // Each name the model can pick, and the query it runs.
             const QUESTIONS = {
               monthly_revenue: monthlyRevenue,
@@ -239,7 +188,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
               price_changes: priceChanges,
               slowest_products: slowestProducts,
             };
-            const { rows } = await client.query<Record<string, string | number>>(QUESTIONS[question], [caller.orgId]);
+            const { rows } = await client.query<Record<string, string | number>>(QUESTIONS[question], [tenant.orgId]);
             const lines = rows.map((row) => "- " + Object.entries(row).map(([key, value]) => `${key}: ${value}`).join(", "));
             // No rows is a real answer, not a failure: say so, so the model
             // doesn't tell the user the report is broken.
@@ -283,16 +232,17 @@ export function registerTools(server: McpServer, caller: Caller): void {
     },
     async ({ question }) =>
       guard(
+        tenant,
         "compare_designs",
         `The sales database could not be reached just now. Try compare_designs with "${question}" again in a moment.`,
         () =>
-          forTenant(caller, async (client) => {
+          forTenant(tenant, async (client) => {
             // Without data in both designs there is nothing to compare, and
             // empty results would look like the designs agree.
             const { rows: found } = await client.query<{ flat: boolean; normalized: boolean }>(
               `SELECT EXISTS (SELECT 1 FROM staging.flat_sales WHERE org_id = $1) AS flat,
                       EXISTS (SELECT 1 FROM order_items WHERE org_id = $1) AS normalized`,
-              [caller.orgId],
+              [tenant.orgId],
             );
             if (!found[0]?.flat || !found[0]?.normalized) {
               const text =
@@ -307,7 +257,7 @@ export function registerTools(server: McpServer, caller: Caller): void {
               customers: compareCustomers,
               products: compareProducts,
             };
-            const { rows } = await client.query<Record<string, string | number>>(COMPARISONS[question], [caller.orgId]);
+            const { rows } = await client.query<Record<string, string | number>>(COMPARISONS[question], [tenant.orgId]);
             const lines = rows.map((row) => "- " + Object.entries(row).map(([key, value]) => `${key}: ${value}`).join(", "));
             const text = `${question}, flat sheet against normalized tables:\n${lines.join("\n")}`;
             return { content: [{ type: "text", text }], structuredContent: { question, rows } };
@@ -316,5 +266,6 @@ export function registerTools(server: McpServer, caller: Caller): void {
   );
 
   // list_orders and get_sales_summary (and, next, the order writes).
-  registerOrderTools(server, caller);
+  registerOrderTools(server, tenant);
+  registerCompanyTools(server, tenant);
 }

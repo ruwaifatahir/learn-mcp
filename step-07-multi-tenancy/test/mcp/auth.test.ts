@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "../../src/auth";
-import { mcpClient, rpc, signUp, textOf } from "../setup/mcp";
+import { mcpClient, refresh, rpc, signIn, signUp, textOf } from "../setup/mcp";
 
 /** POSTs a tools/list to /mcp with the given Authorization header (or none). */
 function listTools(authorization?: string): Promise<Response> {
@@ -190,7 +190,7 @@ describe("client metadata documents", () => {
 });
 
 describe("two people in the same company", () => {
-  it("a refreshed token carries the current company, and only the admin lists the members", async () => {
+  it("someone moved to another company reconnects for it, and only the admin lists the members", async () => {
     const admin = await clientFor("Ada");
     const staff = await signUp("Sam");
 
@@ -200,26 +200,16 @@ describe("two people in the same company", () => {
       .bind(crypto.randomUUID(), admin.orgId, staff.userId, new Date().toISOString())
       .run();
 
-    // Sam's old token is for the company they left, so it is refused at once.
+    // Sam's connection is for the company they left: refused at once, and a
+    // refresh can't move it to the new company (a connection speaks for one
+    // company for its whole life, see auth.ts).
     expect((await listTools(`Bearer ${staff.token}`)).status).toBe(403);
+    expect((await refresh(staff)).ok).toBe(false);
 
-    // Refreshing gives a token for the company Sam is in now (read from the
-    // member table when the token is issued, see auth.ts).
-    const refreshed = await exports.default.fetch(
-      new Request("http://localhost:8787/api/auth/oauth2/token", {
-        method: "POST",
-        headers: { Origin: "http://localhost:8787", "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "refresh_token",
-          refresh_token: staff.refreshToken,
-          client_id: staff.clientId,
-          resource: "http://localhost:8787/mcp",
-        }),
-      }),
-    );
-    const { access_token } = (await refreshed.json()) as { access_token: string };
-    expect(JSON.parse(atob(access_token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).org).toBe(admin.orgId);
-    const sam = mcpClient((request) => exports.default.fetch(request), access_token);
+    // Connecting again gives a token for the company Sam is in now.
+    const again = await signIn(staff.email);
+    expect(again.orgId).toBe(admin.orgId);
+    const sam = mcpClient((request) => exports.default.fetch(request), again.token);
 
     // Ada, the admin, sees both people; Sam, a member, is refused the list.
     const members = (await admin.call("list_company_members", {})).structuredContent?.members as { role: string }[];
