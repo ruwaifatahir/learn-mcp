@@ -1,0 +1,11 @@
+# A local Postgres for the tests only (`npm run db:up`, `npm run db:down`).
+# The Worker itself talks to Neon. Version 17 matches Neon's default.
+# The password is a throwaway: this database only listens on your own
+# machine and holds nothing but test data.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:54329:5432"
