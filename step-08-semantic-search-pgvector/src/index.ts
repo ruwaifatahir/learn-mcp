@@ -37,9 +37,12 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
 const handler = createMcpHandler(createServer, { route: MCP_ROUTE });
 
 export default {
-  // An object with fetch, not the bare handler: Wrangler treats a function
+  // An object with fetch, not the bare handler: the Workers build treats a function
   // default export as a WorkerEntrypoint class.
-  async fetch(request, env) {
+  // The parameter and return types are written out, not inferred: Env comes
+  // from cloudflare.config.ts, which imports this file for its types, and
+  // inferring them here would go round that loop.
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     // Only the paths this file owns are checked here; everything else goes to
     // Better Auth at the bottom (the way Cloudflare's MCP auth example routes).

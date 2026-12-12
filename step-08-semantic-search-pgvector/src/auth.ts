@@ -48,7 +48,7 @@ export function createAuth(env: Env) {
   // refuses when NODE_ENV is "production", which Workers don't promise), and
   // anyone could then forge session cookies. So refuse to run instead.
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
-    throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Set it with `npx wrangler secret put BETTER_AUTH_SECRET`.");
+    throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Set it with `cf workers secrets update BETTER_AUTH_SECRET`.");
   }
 
   // The MCP endpoint's own URL. Tokens are issued for this audience only, so a

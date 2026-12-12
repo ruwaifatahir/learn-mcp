@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "typecheck": "wrangler types && tsc",
+    "dev": "cf dev",
+    "deploy": "cf deploy",
+    "typecheck": "cf workers types && tsc",
     "test": "vitest run",
     "migrate": "dbmate --env-file .env --no-dump-schema --migration-lock up",
     "migrate:all": "node --env-file-if-exists=.env scripts/migrate-all.ts",
@@ -27,13 +27,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.4",
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
+    "cf": "1.1.0",
     "dbmate": "2.38.2",
     "neonctl": "9.15.3",
     "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   }
 }

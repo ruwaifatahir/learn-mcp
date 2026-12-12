@@ -1,5 +1,5 @@
 {
-  // TypeScript only type-checks this project. Wrangler bundles it with esbuild.
+  // TypeScript only type-checks this project. Vite bundles it (vite.config.ts).
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024"],
@@ -12,8 +12,9 @@
     "noEmit": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    // Worker types (Env, ExportedHandler, fetch) come from `wrangler types`.
-    "types": ["./worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types"]
+    // Worker types (Env, ExportedHandler, fetch) come from `cf workers types`,
+    // written to .cloudflare/types (included below, never committed).
+    "types": ["node", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"]
+  "include": [".cloudflare/types", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts", "cloudflare.config.ts"]
 }

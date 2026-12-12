@@ -21,7 +21,7 @@ import type { TenantContext } from "./tenant";
  * tool call no longer pays a new TCP and TLS handshake to Neon each time. Its
  * pool works in transaction mode: this call holds one pooled connection only
  * from BEGIN to COMMIT, then another Worker request may use it. Its query
- * cache is off for every config (`wrangler hyperdrive create
+ * cache is off for every config (`cf hyperdrive create
  * --caching-disabled`): the cache matches a query by its SQL and values and
  * never sees the company set below, so it could hand company A's cached rows
  * to company B.
@@ -102,7 +102,7 @@ export async function forTenant<T>(tenant: TenantContext, work: (client: Client)
 function dedicatedBinding(name: string | null): Hyperdrive {
   const binding = name ? (env as unknown as Record<string, Partial<Hyperdrive> | undefined>)[name] : undefined;
   if (!name || typeof binding?.connectionString !== "string") {
-    throw new Error(`No Hyperdrive binding "${name}" for this enterprise company. Add it to wrangler.jsonc.`);
+    throw new Error(`No Hyperdrive binding "${name}" for this enterprise company. Add it to cloudflare.config.ts.`);
   }
   return binding as Hyperdrive;
 }

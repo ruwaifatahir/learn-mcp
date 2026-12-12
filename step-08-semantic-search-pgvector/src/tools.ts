@@ -8,8 +8,8 @@ import { registerCompanyTools } from "./company";
 
 // The fixed queries. The sales tools never take SQL from the model: the model
 // picks a name, and the name selects one of these files. Each file is plain SQL
-// that runs as-is in psql (with $1 replaced by a company ID in quotes); Wrangler
-// imports .sql files as text. The only value in any of them is $1, the caller's
+// that runs as-is in psql (with $1 replaced by a company ID in quotes); the Cloudflare
+// Vite plugin imports .sql files as text. The only value in any of them is $1, the caller's
 // company from the verified token, and every join also matches org_id.
 //
 // Revenue is always sum(unit_price * quantity): the price on the day of each

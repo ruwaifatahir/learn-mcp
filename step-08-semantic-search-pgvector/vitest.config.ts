@@ -28,11 +28,11 @@ process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER =
   `postgres://stockroom_connector:${process.env.TEST_CONNECTOR_PASSWORD}@127.0.0.1:54329/${retailerDatabase}?sslmode=disable`;
 
 // Runs the tests inside the Workers runtime (workerd), using the same
-// wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
+// cloudflare.config.ts as `cf dev` and `cf deploy`.
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      config: true,
       miniflare: {
         bindings: {
           // Fixed values, so tests don't depend on anyone's .dev.vars.
@@ -50,6 +50,10 @@ export default defineConfig({
       },
     }),
   ],
+  // The same single copy of Zod as vite.config.ts (see the comment there).
+  resolve: {
+    alias: [{ find: /^zod\/v4$/, replacement: "zod" }],
+  },
   test: {
     globalSetup: ["./test/setup/global-setup.ts"],
     // The first test in each file also loads Better Auth into the Workers

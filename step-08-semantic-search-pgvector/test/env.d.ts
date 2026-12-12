@@ -1,5 +1,5 @@
-// Bindings that exist only in tests (vitest.config.ts), never in wrangler.jsonc,
-// so `wrangler types` doesn't know them.
+// Bindings that exist only in tests (vitest.config.ts), never in cloudflare.config.ts,
+// so `cf workers types` doesn't know them.
 declare namespace Cloudflare {
   interface Env {
     /** The owner of this run's throwaway shared database, for fixtures only. */
