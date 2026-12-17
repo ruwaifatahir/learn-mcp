@@ -292,4 +292,9 @@ export const READ_CALLS: [tool: string, args: Record<string, unknown>][] = [
   ["get_sales_summary", { group_by: "month" }],
   ["get_sales_summary", { group_by: "product", date_from: "2026-06-01" }],
   ["get_sales_summary", { group_by: "customer", limit: 3 }],
+  // Search by meaning (step 8): an answered question, one the policies don't
+  // cover, and a product search.
+  ["search_sales_policy", { question: "How much discount can a salesperson give without asking anyone?" }],
+  ["search_sales_policy", { question: "What is the wifi password in the office?" }],
+  ["find_products", { description: "milk that keeps without a fridge" }],
 ];

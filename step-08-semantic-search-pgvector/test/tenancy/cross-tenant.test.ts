@@ -5,6 +5,8 @@ import { copyDemoData } from "../../scripts/seed.ts";
 import { forTenant } from "../../src/db";
 import { tenantKey, tenantObjectName, type TenantContext } from "../../src/tenant";
 import { READ_CALLS, mcpClient, refresh, signIn, signUp, textOf } from "../setup/mcp";
+import { loadPolicies } from "../setup/search";
+import { TEST_MODEL, savePolicyDocument, testVector } from "../../src/embeddings";
 
 // The cross-tenant suite. Two companies: Dunes Distribution on the shared
 // tier, and Rivers Retail on the enterprise tier with its own database
@@ -41,10 +43,18 @@ async function addMarker(client: pg.Client, orgId: string, tag: string): Promise
     "INSERT INTO customers (org_id, name, email, city) VALUES ($1, $2, $3, 'Secretabad') RETURNING customer_id",
     [orgId, `Secret ${tag} Traders`, `secret-${tag.toLowerCase()}@example.com`],
   );
+  // The product has a description and its embedding, so find_products could return it (step 8).
+  const description = `Secret ${tag} saffron threads, hand picked for biryani`;
   const product = await one(
-    "INSERT INTO products (org_id, category_id, name, price) VALUES ($1, $2, $3, 999) RETURNING product_id",
-    [orgId, category.category_id, `Secret ${tag} Saffron`],
+    "INSERT INTO products (org_id, category_id, name, price, description, description_embedding, description_model) VALUES ($1, $2, $3, 999, $4, $5::vector, $6) RETURNING product_id",
+    [orgId, category.category_id, `Secret ${tag} Saffron`, description, JSON.stringify(testVector(description)), TEST_MODEL],
   );
+  // A policy passage, so search_sales_policy could return it (step 8).
+  const rule = `1. Secret ${tag} saffron rule: staff may give saffron threads away free with biryani orders.`;
+  await savePolicyDocument(client, orgId, { id: `secret-${tag.toLowerCase()}`, title: `Secret ${tag} saffron policy`, source: "test", rules: [{ line: 3, content: rule }] }, {
+    model: TEST_MODEL,
+    vectors: [testVector(rule)],
+  });
   const order = await one(
     "INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ($1, $2, $3, '2026-11-15') RETURNING order_id",
     [orgId, `SO-SECRET-${tag}`, customer.customer_id],
@@ -136,6 +146,9 @@ beforeAll(async () => {
   await shared.query("INSERT INTO tenants (org_id, tier, database) VALUES ($1, 'enterprise', 'HYPERDRIVE_RETAILER')", [r.orgId]);
   await copyDemoData(shared, d.orgId);
   await copyDemoData(retailerDb, r.orgId);
+  // Each company's policies, in its own database (step 8).
+  await loadPolicies(shared, d.orgId, "dunes");
+  await loadPolicies(retailerDb, r.orgId, "rivers");
 
   // Markers in both databases. The order ID used as the "guessed" one is the
   // one in the company's own database.
@@ -187,6 +200,26 @@ describe.each([
       const result = await attacker.call("list_orders", args);
       expect(result.structuredContent?.matching_orders, JSON.stringify(args)).toBe(0);
       expectNoTraceOf(victim, result, JSON.stringify(args));
+    }
+  });
+
+  it("finds its own marker passage and product by meaning, so the search checks below can tell a leak from no data", async () => {
+    const [attacker] = pair();
+    const policy = await attacker.call("search_sales_policy", { question: `Secret ${attacker.tag} saffron rule` });
+    expect(textOf(policy)).toContain(`Secret ${attacker.tag} saffron rule`);
+    const products = await attacker.call("find_products", { description: `Secret ${attacker.tag} saffron threads` });
+    expect(textOf(products)).toContain(`Secret ${attacker.tag} Saffron`);
+  });
+
+  it("never gets the other company's passages or products from a search by meaning, even with their exact words", async () => {
+    const [attacker, victim] = pair();
+    // The victim's marker words, the closest a question can get to its rows.
+    // Its rows sit in both databases, so the router alone can't be what hides them.
+    for (const question of [`Secret ${victim.tag} saffron rule`, `Can staff give saffron threads away free with biryani orders?`]) {
+      expectNoTraceOf(victim, await attacker.call("search_sales_policy", { question }), question);
+    }
+    for (const description of [`Secret ${victim.tag} saffron threads`, "saffron threads hand picked for biryani"]) {
+      expectNoTraceOf(victim, await attacker.call("find_products", { description }), description);
     }
   });
 

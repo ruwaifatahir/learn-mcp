@@ -92,8 +92,9 @@ describe("row-level security (db/migrations/0007)", () => {
       `SELECT t.table, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced FROM (${tenantTables}) t JOIN pg_class c ON c.oid = t.oid ORDER BY 1`,
     );
     // The five business tables, the five staging tables, tenants (migration
-    // 0008) and company_settings (migration 0009).
-    expect(rows).toHaveLength(12);
+    // 0008), company_settings (migration 0009), and policy_documents and
+    // policy_passages (migration 0010).
+    expect(rows).toHaveLength(14);
     for (const row of rows) expect(row, row.table).toEqual({ table: row.table, enabled: true, forced: true });
   });
 

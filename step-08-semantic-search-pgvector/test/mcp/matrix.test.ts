@@ -5,6 +5,7 @@ import { copyDemoData } from "../../scripts/seed.ts";
 import type { TenantContext } from "../../src/tenant";
 import { forTenant } from "../../src/db";
 import { mcpClient, READ_CALLS, signUp, textOf, type ToolResult } from "../setup/mcp";
+import { loadPolicies } from "../setup/search";
 
 // The data matrix (book lesson 19.12): act as one company against every table
 // and every tool, and check it sees its own rows and none of anyone else's.
@@ -44,6 +45,8 @@ beforeAll(async () => {
   owner.on("error", () => {}); // see src/db.ts
   await owner.connect();
   await copyDemoData(owner, a.orgId);
+  // A's policies and product embeddings, so the search tools have A's data to find.
+  await loadPolicies(owner, a.orgId, "dunes");
   for (const sql of [
     "INSERT INTO categories (org_id, category_id, name) VALUES ($1, 1, 'Bob Category')",
     "INSERT INTO customers (org_id, customer_id, name, email, city) VALUES ($1, 1, 'Bob Customer', 'bob.customer@example.com', 'Quetta')",

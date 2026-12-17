@@ -1,0 +1,46 @@
+# Step 08's checks on every push and pull request that touches the step:
+# the typecheck, and every test, including the cross-tenant suite and the
+# retrieval question set (test/retrieval). The tests use the test embedder
+# and a throwaway Postgres with pgvector, so CI needs no secrets, no network
+# calls to Cloudflare and no Neon branch. A question that stops finding its
+# rule, or stops abstaining, fails the build.
+name: step-08
+
+on:
+  push:
+    paths: ["step-08-semantic-search-pgvector/**", ".github/workflows/step-08.yml"]
+  pull_request:
+    paths: ["step-08-semantic-search-pgvector/**", ".github/workflows/step-08.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    services:
+      # The same database the tests use locally (compose.yaml), on the same port.
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

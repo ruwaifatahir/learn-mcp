@@ -5,6 +5,7 @@ import { forTenant } from "./db";
 import { guard } from "./guard";
 import { registerOrderTools } from "./orders";
 import { registerCompanyTools } from "./company";
+import { registerSearchTools } from "./search";
 
 // The fixed queries. The sales tools never take SQL from the model: the model
 // picks a name, and the name selects one of these files. Each file is plain SQL
@@ -268,4 +269,6 @@ export function registerTools(server: McpServer, tenant: TenantContext): void {
   // list_orders and get_sales_summary (and, next, the order writes).
   registerOrderTools(server, tenant);
   registerCompanyTools(server, tenant);
+  // search_sales_policy, find_products and add_policy_document (step 8).
+  registerSearchTools(server, tenant);
 }

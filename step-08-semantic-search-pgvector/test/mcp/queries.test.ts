@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { copyDemoData } from "../../scripts/seed.ts";
 import { mcpClient, READ_CALLS, signUp } from "../setup/mcp";
+import { loadPolicies } from "../setup/search";
 
 // The query check: is every tool query filtered by org_id on its own?
 //
@@ -36,7 +37,10 @@ beforeAll(async () => {
   owner = new pg.Client({ connectionString: env.TEST_OWNER_DATABASE_URL });
   owner.on("error", () => {}); // see src/db.ts
   await owner.connect();
-  for (const company of [a, a2, c]) await copyDemoData(owner, company.orgId);
+  for (const company of [a, a2, c]) {
+    await copyDemoData(owner, company.orgId);
+    await loadPolicies(owner, company.orgId, "dunes");
+  }
   // C differs from A in one way the demo copies don't: a much higher order
   // number, so a next-number query without its filter picks the wrong one.
   await owner.query("UPDATE orders SET order_number = 'SO-9000' WHERE org_id = $1 AND order_number = 'SO-1421'", [c.orgId]);
@@ -74,6 +78,7 @@ describe("every tool query filters by org_id itself", () => {
       "list_my_companies",
       "get_company_settings",
       "update_company_settings",
+      "add_policy_document",
     ]);
     expect(tools.map((tool) => tool.name).filter((name) => !covered.has(name))).toEqual([]);
   });

@@ -64,6 +64,13 @@ export default defineConfig({
 			// it starts with org:<orgId>: and two companies never share an entry.
 			// Neon stays the source of truth: an update writes Neon, then deletes the
 			// cached entry. Namespace learn-mcp-step-08-cache; no other step uses it.
+			// Workers AI, for embeddings (src/search.ts): @cf/baai/bge-m3, 1,024
+			// numbers per text. Billed per use, with a daily free allowance.
+			AI: bindings.ai(),
+			// Which embedder the tools use: "workers-ai" (bge-m3, here and in
+			// production) or "test" (the test embedder in src/embeddings.ts,
+			// which the tests set in vitest.config.ts so they need no network).
+			EMBEDDINGS: bindings.text("workers-ai"),
 			CACHE: bindings.kv({
 				id: "0df77d68475f488d9b8a4dc4e7b36d4d",
 			}),

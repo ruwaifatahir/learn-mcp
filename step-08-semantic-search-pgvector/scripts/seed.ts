@@ -68,7 +68,8 @@ export async function copyDemoData(client: pg.Client, orgId: string): Promise<nu
       [orgId, demo.customers],
     );
     await client.query(
-      "INSERT INTO products (org_id, product_id, category_id, name, price) SELECT $1, product_id, category_id, name, price FROM json_populate_recordset(null::products, $2::json)",
+      // The description too (step 8), but not its embedding: npm run embed makes that.
+      "INSERT INTO products (org_id, product_id, category_id, name, price, description) SELECT $1, product_id, category_id, name, price, description FROM json_populate_recordset(null::products, $2::json)",
       [orgId, demo.products],
     );
     const orders = await client.query(

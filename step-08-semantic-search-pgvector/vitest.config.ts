@@ -33,11 +33,16 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       config: true,
+      // No remote bindings: the AI binding would call Workers AI over the
+      // network and need a Cloudflare login. The tests use the test embedder.
+      remoteBindings: false,
       miniflare: {
         bindings: {
           // Fixed values, so tests don't depend on anyone's .dev.vars.
           BETTER_AUTH_URL: "http://localhost:8787",
           BETTER_AUTH_SECRET: "test-secret-for-vitest-only-not-used-anywhere-else",
+          // The test embedder (src/embeddings.ts): same text, same numbers, no network.
+          EMBEDDINGS: "test",
           // The owner of this run's throwaway database, for test fixtures only
           // (loading demo data, checking rows by hand). Never your Neon branch,
           // and the Worker's own code never reads it.

@@ -14,16 +14,19 @@ describe("tool definitions", () => {
 
     expect(Object.keys(tools).sort()).toEqual([
       "add_company_member",
+      "add_policy_document",
       "answer_business_question",
       "compare_designs",
       "create_order",
       "describe_schema",
+      "find_products",
       "get_company_settings",
       "get_sales_summary",
       "list_company_members",
       "list_my_companies",
       "list_orders",
       "remove_company_member",
+      "search_sales_policy",
       "update_company_settings",
     ]);
     // A "null" type makes a schema less portable: some clients reject it.
@@ -33,8 +36,8 @@ describe("tool definitions", () => {
       expect(tool.outputSchema).toBeDefined();
       expect(tool.annotations?.openWorldHint).toBe(false);
     }
-    // Every tool but these four only reads.
-    const writers = ["create_order", "add_company_member", "remove_company_member", "update_company_settings"];
+    // Every tool but these five only reads.
+    const writers = ["create_order", "add_company_member", "remove_company_member", "update_company_settings", "add_policy_document"];
     for (const tool of list.filter((t) => !writers.includes(t.name))) {
       expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
@@ -45,6 +48,8 @@ describe("tool definitions", () => {
     // Removing someone and overwriting settings destroy something, but a repeat changes nothing more.
     expect(tools.remove_company_member?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
     expect(tools.update_company_settings?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    // Adding a policy document replaces the earlier version, but a repeat changes nothing more.
+    expect(tools.add_policy_document?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
   });
 });
 
