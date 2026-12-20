@@ -1,0 +1,18 @@
+{
+  "about": "The retrieval question set (book lesson 19.16). Six questions per company: five the policies answer, with the document and line the answer must cite, and one they don't, which must abstain. npm test asks them with the test embedder (CI); npm run eval:retrieval asks them with bge-m3. Change a question only on purpose, and record why in NOTES.md.",
+  "questions": [
+    { "company": "dunes", "question": "How much discount can a salesperson give without asking anyone?", "expect": { "document": "discounts", "line": 5 } },
+    { "company": "dunes", "question": "Can a customer send back unopened goods for a refund?", "expect": { "document": "returns", "line": 5 } },
+    { "company": "dunes", "question": "A delivery arrived broken. What should the customer do?", "expect": { "document": "returns", "line": 6 } },
+    { "company": "dunes", "question": "How many days does an established customer have to pay an invoice?", "expect": { "document": "credit-terms", "line": 6 } },
+    { "company": "dunes", "question": "Do company customers need a PO number on their orders?", "expect": { "document": "credit-terms", "line": 9 } },
+    { "company": "dunes", "question": "What is the wifi password in the office?", "expect": "abstain" },
+
+    { "company": "rivers", "question": "What is the largest discount allowed on a sale?", "expect": { "document": "discounts", "line": 7 } },
+    { "company": "rivers", "question": "Who has to approve a discount above 5%?", "expect": { "document": "discounts", "line": 6 } },
+    { "company": "rivers", "question": "How many days after purchase can a customer return goods?", "expect": { "document": "returns", "line": 5 } },
+    { "company": "rivers", "question": "Can chilled products like milk be returned?", "expect": { "document": "returns", "line": 7 } },
+    { "company": "rivers", "question": "What happens to new orders when an invoice is late?", "expect": { "document": "credit-terms", "line": 7 } },
+    { "company": "rivers", "question": "Which football team won the league this year?", "expect": "abstain" }
+  ]
+}

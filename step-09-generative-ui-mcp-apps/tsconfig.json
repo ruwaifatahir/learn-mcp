@@ -1,0 +1,20 @@
+{
+  // TypeScript only type-checks this project. Vite bundles it (vite.config.ts).
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    // scripts/ runs straight in Node 24, which needs the ".ts" in imports.
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    // Worker types (Env, ExportedHandler, fetch) come from `cf workers types`,
+    // written to .cloudflare/types (included below, never committed).
+    "types": ["node", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": [".cloudflare/types", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts", "cloudflare.config.ts"]
+}
