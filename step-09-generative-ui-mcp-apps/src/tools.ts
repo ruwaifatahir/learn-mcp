@@ -54,7 +54,7 @@ export function registerTools(server: McpServer, tenant: TenantContext): void {
         "Describes the company's sales database: its five tables (customers, categories, products, orders, order_items), " +
         "their columns, their keys and checks, and how many rows the signed-in user's company has in each. " +
         "It returns no sales figures. Use it when the user asks what data is available, how the tables relate, " +
-        "or why the design looks the way it does. For sales figures, use answer_business_question.",
+        "or why the design looks the way it does. For sales figures, use get_sales_summary (a chart) or answer_business_question.",
       inputSchema: z.object({}),
       outputSchema: z.object({
         tables: z.array(
@@ -129,11 +129,13 @@ export function registerTools(server: McpServer, tenant: TenantContext): void {
     {
       title: "Answer a sales question",
       description:
-        "Answers one of ten fixed questions about the signed-in user's company's sales, from its own data only. " +
-        "Use it whenever the user asks about revenue, best or worst products, top customers, categories, cities, " +
-        "recent orders, inactive customers or price changes. Pick the question closest to what they asked; " +
-        "if none fits, tell them which questions are available instead of guessing. " +
-        "It takes a question name, never SQL. Amounts are in the company's own currency, as recorded on each sale.",
+        "Answers one of ten fixed questions about the signed-in user's company's sales, in text, from its own data only. " +
+        "Use it for the questions the sales chart and orders table don't cover: revenue by category or by city, average " +
+        "order value, inactive customers, price changes and the slowest products, or when the user wants one quick " +
+        "figure in words. For revenue by month, top products or top customers use get_sales_summary, which shows a " +
+        "chart; to see orders use list_orders, which shows a table. " +
+        "Pick the question closest to what they asked; if none fits, tell them which questions are available instead " +
+        "of guessing. It takes a question name, never SQL. Amounts are in the company's own currency, as recorded on each sale.",
       inputSchema: z.object({
         question: z
           .enum([
@@ -213,7 +215,7 @@ export function registerTools(server: McpServer, tenant: TenantContext): void {
         "normalized tables (customers, categories, products, orders, order_items). Returns the two answers side by side, " +
         "with flat_ and normalized_ columns and a finding column naming each difference and anomaly. " +
         "Use it when the user asks why the data was normalized, what was wrong with the spreadsheet, or whether the two " +
-        "designs agree. For ordinary sales questions use answer_business_question.",
+        "designs agree. For ordinary sales questions use get_sales_summary or answer_business_question.",
       inputSchema: z.object({
         question: z
           .enum(["total_revenue", "revenue_by_category", "customers", "products"])

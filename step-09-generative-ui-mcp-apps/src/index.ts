@@ -5,6 +5,7 @@ import { CONSENT_PAGE, SELECT_COMPANY_PAGE, SIGN_IN_PAGE, createAuth } from "./a
 import { authPage } from "./pages";
 import { resolveTenant, type TenantContext } from "./tenant";
 import { registerTools } from "./tools";
+import { registerWidgets } from "./widgets";
 
 // The one path this Worker serves.
 const MCP_ROUTE = "/mcp";
@@ -27,6 +28,8 @@ function createServer({ authInfo }: McpRequestContext): McpServer {
   if (!tenant) throw new Error("No tenant context for this request.");
   const server = new McpServer({ name: "learn-mcp-step-09", version: "0.1.0" });
   registerTools(server, tenant);
+  // The widgets (step 9): the ui:// pages the tools in src/orders.ts point to.
+  registerWidgets(server);
   return server;
 }
 

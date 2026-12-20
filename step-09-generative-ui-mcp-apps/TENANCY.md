@@ -53,6 +53,7 @@ Stockroom serves many small distributors on a shared plan and one large retailer
 - **The tenant router** is `forTenant` in `src/db.ts`. `src/tenant.ts` reads the company's tier and database once per request. `forTenant` then opens the shared `HYPERDRIVE` binding or the company's own binding, and sets the company for one transaction in either case.
   - If a company's binding is missing, the call fails as a recoverable error. It never falls back to the shared database, where an empty answer would look real.
   - Tools never read the tier.
+- **The shared database** is the Neon project `stockroom-shared` from step 9 on, with branches `step-09` (production, the project's root, loaded with the migrations) and `step-09-dev`. Steps 5 to 8 stay in the first shared project, which reached the Free plan's 10 branches.
 - **The dedicated database** is a separate Neon project, `stockroom-retailer`, in the same region as the shared one.
   - It has two branches, `step-09` and `step-09-dev`, and every branch has its own connector password.
   - Production reaches it through the Hyperdrive config `learn-mcp-step-09-retailer` (caching off), bound as `HYPERDRIVE_RETAILER`.
@@ -106,7 +107,8 @@ The plan replaces `Caller` with a **tenant module** that resolves `TenantContext
 | `list_orders` | `forTenant`. The cursor holds only a date and an ID, never a company | Unchanged. A cursor from another company finds nothing, because the company comes from the context. |
 | `get_sales_summary` (3 files in `src/sql/summary/`) | `forTenant`, `$1 = orgId` | The same, through the router. |
 | `create_order` (write) | `forTenant` with `readOnly: false`. Advisory lock on `order_number:<orgId>` | The same. The lock lives in whichever database the router chose, so it still serialises order numbers in a dedicated database. |
-| Resources | None yet | Any future resource takes the context. A URI never carries a company ID, and a list or read that depends on the caller is returned with `cacheScope: "private"`. |
+| `open_order_form` (2 files in `src/sql/orders/form_*.sql`) | n/a | Built in step 9. `forTenant`, `$1 = orgId`. Lists the caller's company's customers and products (at most 200 each) for the order form, and matches any names the model passed against those lists on the server: a name that matches nothing is counted, never repeated back. It saves nothing; the form's Create order calls `create_order`, which checks everything again. |
+| Resources | The three widget pages (step 9) | Built in step 9: `ui://stockroom/orders-table-v2.html`, `sales-chart-v4.html` and `order-form-v2.html` (`src/widgets.ts`). They hold no company's data, so the same HTML is served to everyone and may be cached for everyone. A company's data reaches a widget only in a tool result, and anything a widget asks for later goes through a tool (`callServerTool`), as the signed-in user, so the server resolves the company again. A URI never carries a company ID, and no resource templates exist. Any future resource whose answer depends on the caller is returned with `cacheScope: "private"`. |
 | Prompts | None (prompts were taught in step 3) | Any future prompt reads the context, never a company argument. |
 | Workers KV | No binding yet | Built. `CACHE` (namespace `learn-mcp-step-09-cache`) holds each company's settings under `tenantKey(ctx, "settings")`, which is `org:<orgId>:settings`, for up to an hour. `update_company_settings` writes Neon first, then deletes the entry. A cached value is parsed against the settings schema before use, so a bad entry falls back to Neon. Every KV key is built with `tenantKey`. |
 | Company settings (`get_company_settings`, admin-only `update_company_settings`, `src/company.ts`) | n/a | Built. One row per company in `company_settings` (migration 0009), forced RLS like every business table, through `forTenant`, so an enterprise company's settings live in its own database. The connector may read, insert and update, never delete. |
@@ -130,9 +132,9 @@ The plan replaces `Caller` with a **tenant module** that resolves `TenantContext
 
 ## Cross-tenant results
 
-**Run:** 2026-12-17 (step 8), `npm test`, against local Postgres 18 with pgvector (Docker).
-- **Suite:** `test/tenancy/cross-tenant.test.ts` passed all 30 tests (20 at first; 2 added with `add_company_member`; 4 with the settings and `remove_company_member`; 4 with search by meaning).
-- **Whole run:** 216 of 216 tests passed, in 20 files.
+**Run:** 2026-12-20 (step 9), `npm test`, against local Postgres 18 with pgvector (Docker).
+- **Suite:** `test/tenancy/cross-tenant.test.ts` passed all 32 tests (20 at first; 2 added with `add_company_member`; 4 with the settings and `remove_company_member`; 4 with search by meaning; 2 with the widgets, which replaced the "no resources at all" test with a list-and-read test and a guessed-URI test). The "any tool" test also calls `open_order_form` with the other company's own customer and product names.
+- **Whole run:** 233 of 233 tests passed, in 21 files.
 - **Typecheck:** passes.
 
 **The two companies:**
@@ -149,6 +151,7 @@ Both companies have the demo sales data. Each also has marker rows named `Secret
 | Attempt | What the test does | Result (both directions) |
 |---|---|---|
 | Every tool | Calls every read tool with every argument shape (`READ_CALLS`: all 10 business questions, all 4 design comparisons, `list_orders` filtered and paged, every summary grouping), plus `list_company_members`. | Blocked. No trace of the other company. |
+| Widgets and resources | Lists the resources and reads each widget page as both companies; then guesses six per-company resource URIs, a widget address with the victim's ID in its query among them, and lists resource templates. `open_order_form` is in `READ_CALLS`, empty and prefilled with the other company's product names. | Separate. Both companies get the same three pages, byte for byte, with neither company's data in them. Every guessed URI is refused, and there are no templates. The order form lists only the caller's customers and products and doesn't echo names that matched nothing. |
 | Guessed names | Calls `list_orders` filtered by the other company's customer name, customer email and product name. | Blocked. 0 matching orders. |
 | Guessed order IDs | Forges `list_orders` cursors (the only order ID a tool accepts) at the other company's order ID, the next ID, 1 and the largest possible ID, on three dates. | Blocked. Each cursor pages through the caller's own orders only. |
 | Writing against the other company | Calls `create_order` with the other company's customer, then with its product. | Refused. The other company's order count is unchanged. The refusal is word for word the same as for a customer who doesn't exist, so it doesn't confirm that the name exists elsewhere. |
@@ -171,7 +174,7 @@ Both companies have the demo sales data. Each also has marker rows named `Secret
 **Not covered here, and why:**
 - **Timing differences** are an accepted gap (see "Where the guarantee stops").
 - **A tool that sends its own SQL to set another company** can't be tested, because no tool takes SQL.
-- **Resources and prompts holding real data:** none exist yet. When later steps add them, they join this suite.
+- **Resources and prompts holding real data:** none exist yet. The widget pages (step 9) are resources, but they hold no data. When later steps add a resource or prompt with a company's data, it joins this suite.
 
 ## Sources
 

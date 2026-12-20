@@ -16,5 +16,5 @@
     // written to .cloudflare/types (included below, never committed).
     "types": ["node", "@cloudflare/vitest-plugin/types"]
   },
-  "include": [".cloudflare/types", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts", "cloudflare.config.ts"]
+  "include": [".cloudflare/types", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "vite.config.ts", "vite.widgets.config.ts", "cloudflare.config.ts"]
 }

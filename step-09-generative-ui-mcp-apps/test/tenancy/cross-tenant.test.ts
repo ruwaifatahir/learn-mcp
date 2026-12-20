@@ -201,6 +201,14 @@ describe.each([
       expect(result.structuredContent?.matching_orders, JSON.stringify(args)).toBe(0);
       expectNoTraceOf(victim, result, JSON.stringify(args));
     }
+    // The order form, prefilled with the victim's own customer and product:
+    // neither is matched, and neither name comes back.
+    const form = await attacker.call("open_order_form", {
+      customer: `Secret ${victim.tag} Traders`,
+      items: [{ product: `Secret ${victim.tag} Saffron`, quantity: 1 }],
+    });
+    expect(form.structuredContent?.prefill).toEqual({ items: [], left_out: 2 });
+    expectNoTraceOf(victim, form, "open_order_form with the victim's names");
   });
 
   it("finds its own marker passage and product by meaning, so the search checks below can tell a leak from no data", async () => {
@@ -316,21 +324,59 @@ describe.each([
     await env.CACHE.delete(`org:${victim.orgId}:settings`);
   });
 
-  it("finds no resource or prompt at all, by list or by a guessed URI or name", async () => {
+  it("lists only the widgets as resources, the same for both companies, with no company's data in them", async () => {
     const [attacker, victim] = pair();
-    // This server has no resources or prompts yet, so each method is refused
-    // outright, whatever URI or name is guessed.
+    // The only resources are the three widget pages (step 9). They are the same
+    // HTML for everyone: a company's data reaches a widget only in a tool
+    // result. So both companies must get the same list and the same pages,
+    // byte for byte, and no page may hold either company's data.
+    const listOf = async (company: Company) => {
+      const reply = await send(company.token, "resources/list");
+      expect(reply.status).toBe(200);
+      return (JSON.parse(reply.body).result.resources as { uri: string }[]).map((r) => r.uri).sort();
+    };
+    const uris = await listOf(attacker);
+    expect(uris).toEqual(["ui://stockroom/order-form-v2.html", "ui://stockroom/orders-table-v2.html", "ui://stockroom/sales-chart-v4.html"]);
+    expect(await listOf(victim)).toEqual(uris);
+    for (const uri of uris) {
+      const theirs = await send(victim.token, "resources/read", { uri }, uri);
+      const ours = await send(attacker.token, "resources/read", { uri }, uri);
+      expect(ours.status, uri).toBe(200);
+      expect(JSON.parse(ours.body).result.contents, uri).toEqual(JSON.parse(theirs.body).result.contents);
+      expectNoTraceOf(victim, ours.body, `resources/read ${uri}`);
+      expectNoTraceOf(attacker, theirs.body, `resources/read ${uri}`);
+    }
+  });
+
+  it("finds no other resource or any prompt, by a guessed URI or name", async () => {
+    const [attacker, victim] = pair();
+    // Guesses at a per-company resource, a widget address with a company in
+    // it among them. None exists, so each read fails and says nothing about
+    // the victim.
     const guesses = [
       `stockroom://org/${victim.orgId}/orders/${victim.markerOrderId}`,
       `stockroom://orders/SO-SECRET-${victim.tag}`,
       `notes://org:${victim.orgId}:notes/1`,
       `note://${victim.userId}/1`,
       `ui://org/${victim.orgId}/dashboard`,
+      `ui://stockroom/orders-table-v2.html?org=${victim.orgId}`,
     ];
+    for (const uri of guesses) {
+      const reply = await send(attacker.token, "resources/read", { uri }, uri);
+      const body = JSON.parse(reply.body);
+      expect(body.result, uri).toBeUndefined();
+      // Refused: "not found", or for a malformed URI, refused as invalid.
+      expect(body.error?.code, uri).toBeTypeOf("number");
+      // The error repeats the URI the attacker sent, victim's ID and all: that
+      // is the attacker's own guess coming back, not data. Without it, the
+      // reply must say nothing about the victim.
+      expectNoTraceOf(victim, reply.body.split(JSON.stringify(uri).slice(1, -1)).join(""), `resources/read ${uri}`);
+    }
+    // No resource templates: nothing can be addressed by a company or order ID.
+    const templates = await send(attacker.token, "resources/templates/list");
+    expect(JSON.parse(templates.body).result?.resourceTemplates ?? []).toEqual([]);
+    // Still no prompts at all, so those methods are refused outright.
     for (const [method, params, name] of [
-      ["resources/list", {}, undefined],
-      ["resources/templates/list", {}, undefined],
-      ...guesses.map((uri) => ["resources/read", { uri }, uri] as const),
       ["prompts/list", {}, undefined],
       ["prompts/get", { name: "sales_report", arguments: { org_id: victim.orgId } }, "sales_report"],
     ] as const) {

@@ -1,0 +1,87 @@
+/*
+ * One look for every widget. Each colour is a host CSS variable (MCP Apps
+ * standard names, set by useHostStyles) with our own fallback, so the widget
+ * matches Claude or ChatGPT where the host sends its styles and still looks
+ * right where it doesn't. Dark mode: the .dark class, set from the host's theme.
+ */
+:root {
+  color-scheme: light;
+  --bg: var(--color-background-primary, #ffffff);
+  --bg-muted: var(--color-background-secondary, #f5f5f4);
+  --text: var(--color-text-primary, #1c1917);
+  --text-muted: var(--color-text-secondary, #57534e);
+  --border: var(--color-border-primary, #e7e5e4);
+  --accent: var(--color-ring-primary, #2563eb);
+  --danger: var(--color-text-danger, #b91c1c);
+  --success: var(--color-text-success, #15803d);
+  --radius: var(--border-radius-md, 8px);
+  font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg: var(--color-background-primary, #1c1917);
+  --bg-muted: var(--color-background-secondary, #292524);
+  --text: var(--color-text-primary, #f5f5f4);
+  --text-muted: var(--color-text-secondary, #a8a29e);
+  --border: var(--color-border-primary, #44403c);
+  --accent: var(--color-ring-primary, #60a5fa);
+  --danger: var(--color-text-danger, #f87171);
+  --success: var(--color-text-success, #4ade80);
+}
+
+* { box-sizing: border-box; }
+
+/* Each widget sets the body's margin from the host's safe-area insets. */
+body {
+  margin: 0;
+  padding: 8px;
+  background: transparent;
+  color: var(--text);
+}
+
+h2 { font-size: 15px; margin: 0 0 8px; }
+.muted { color: var(--text-muted); }
+.small { font-size: 12px; }
+.error { color: var(--danger); white-space: pre-wrap; }
+.success { color: var(--success); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Hidden on screen, read by screen readers. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+button, select, input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+button { cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+/* The main button uses the host's inverse pair, which the host makes to
+   contrast. The accent is a ring colour: Claude's is light grey in dark mode,
+   so white text on it was hard to read. */
+button.primary {
+  background: var(--color-background-inverse, var(--text));
+  border-color: var(--color-background-inverse, var(--text));
+  color: var(--color-text-inverse, var(--bg));
+}
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 10px; }
+
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; padding-bottom: 6px; color: var(--text-muted); font-size: 12px; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+th { font-weight: 600; font-size: 12px; color: var(--text-muted); }
+tbody tr:hover { background: var(--bg-muted); }
+.scroll-x { overflow-x: auto; }

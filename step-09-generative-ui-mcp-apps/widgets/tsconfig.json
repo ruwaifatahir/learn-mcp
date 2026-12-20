@@ -1,0 +1,20 @@
+{
+  // The widgets are browser code (React, in the chat's iframe), type-checked
+  // on their own: DOM types here, Worker types in the root tsconfig.json.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    // vite/client: lets a widget import its .css file.
+    "types": ["vite/client"]
+  },
+  "include": ["*.tsx"],
+  "exclude": ["dist"]
+}

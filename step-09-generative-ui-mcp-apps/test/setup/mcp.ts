@@ -297,4 +297,7 @@ export const READ_CALLS: [tool: string, args: Record<string, unknown>][] = [
   ["search_sales_policy", { question: "How much discount can a salesperson give without asking anyone?" }],
   ["search_sales_policy", { question: "What is the wifi password in the office?" }],
   ["find_products", { description: "milk that keeps without a fridge" }],
+  // The order form (step 9): its lists, empty and prefilled (one product that doesn't exist).
+  ["open_order_form", {}],
+  ["open_order_form", { customer: "Chai Corner", items: [{ product: "Butter 200g", quantity: 2 }, { product: "Not A Product" }] }],
 ];

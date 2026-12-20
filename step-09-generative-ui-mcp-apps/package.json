@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:widgets": "node scripts/build-widgets.ts",
+    "predev": "npm run build:widgets",
     "dev": "cf dev",
+    "predeploy": "npm run build:widgets",
     "deploy": "cf deploy",
-    "typecheck": "cf workers types && tsc",
+    "pretypecheck": "npm run build:widgets",
+    "typecheck": "cf workers types && tsc && tsc -p widgets",
+    "pretest": "npm run build:widgets",
     "test": "vitest run",
     "migrate": "dbmate --env-file .env --no-dump-schema --migration-lock up",
     "migrate:all": "node --env-file-if-exists=.env scripts/migrate-all.ts",
@@ -22,6 +27,7 @@
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
     "@better-auth/mcp": "1.7.29",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.34.1",
     "better-auth": "1.7.29",
@@ -33,11 +39,17 @@
     "@cloudflare/vitest-plugin": "1.11.3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
     "cf": "1.1.0",
     "dbmate": "2.38.2",
     "neonctl": "9.15.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.2",
+    "vite-plugin-singlefile": "2.3.4",
     "vitest": "5.1.2"
   }
 }
